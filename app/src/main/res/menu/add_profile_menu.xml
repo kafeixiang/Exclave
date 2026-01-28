@@ -91,7 +91,6 @@
                                 android:id="@+id/action_new_wg"
                                 android:title="@string/action_wireguard" />
                             <item
-                            <item
                                 android:id="@+id/action_new_naive"
                                 android:title="@string/action_naive" />
                             <item
