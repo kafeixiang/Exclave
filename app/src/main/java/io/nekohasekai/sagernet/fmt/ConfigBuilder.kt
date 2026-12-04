@@ -343,6 +343,9 @@ fun buildV2RayConfig(
 
         policy = PolicyObject().apply {
             levels = mapOf(
+                "0" to PolicyObject.LevelPolicyObject().apply {
+                    bufferSize = 512
+                },
                 // dns
                 "1" to PolicyObject.LevelPolicyObject().apply {
                     connIdle = 30
@@ -2977,6 +2980,15 @@ fun buildV2RayConfig(
                 type = "field"
                 inboundTag = listOf(TAG_DNS_IN)
                 outboundTag = TAG_DNS_OUT
+            })
+        }
+
+        if (!forTest && routeMode != RouteMode.DIRECT && proxies.any { it.vlessBean?.flow == "xtls-rprx-vision" }) {
+            routing.rules.add(RoutingObject.RuleObject().apply {
+                type = "field"
+                network = "udp"
+                port = "443"
+                outboundTag = TAG_BLOCK
             })
         }
 

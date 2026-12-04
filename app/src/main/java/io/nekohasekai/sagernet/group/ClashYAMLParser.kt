@@ -355,6 +355,17 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
             }
 
             if (bean is VLESSBean) {
+                proxy.getString("flow")?.takeIf { it.isNotEmpty() }?.also { flow ->
+                    when (flow) {
+                        "xtls-rprx-vision", "xtls-rprx-vision-udp443" -> {
+                            bean.flow = flow
+                        }
+                        "xtls-rprx-vision-udp" -> {
+                            bean.flow = "xtls-rprx-vision-udp443"
+                        }
+                        else -> return listOf()
+                    }
+                }
                 val pe = proxy.getString("packet-encoding") ?: proxy.getString("packet_encoding")
                 if (pe != null) {
                     bean.packetEncoding = when (pe.lowercase()) {
@@ -367,18 +378,13 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                     bean.packetEncoding = "packet"
                 } else if (proxy.getBoolean("xudp") == true) {
                     bean.packetEncoding = "xudp"
+                } else if (proxy.getBoolean("xudp") == false) {
+                    bean.packetEncoding = "none"
                 } else {
-                    bean.packetEncoding = "xudp"
-                }
-                proxy.getString("flow")?.takeIf { it.isNotEmpty() }?.also { flow ->
-                    when (flow) {
-                        "xtls-rprx-vision", "xtls-rprx-vision-udp443" -> {
-                            bean.flow = flow
-                        }
-                        "xtls-rprx-vision-udp" -> {
-                            bean.flow = "xtls-rprx-vision-udp443"
-                        }
-                        else -> return listOf()
+                    bean.packetEncoding = if (bean.flow == "xtls-rprx-vision" || bean.flow == "xtls-rprx-vision-udp443") {
+                        "xudp"
+                    } else {
+                        "none"
                     }
                 }
                 when (val encryption = proxy.getString("encryption")) {
@@ -414,6 +420,9 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                 if (!realitySni.isNullOrEmpty() && bean.sni.isNullOrEmpty()) {
                     bean.sni = realitySni
                 }
+                bean.realityDisableX25519Mlkem768 =
+                    realityOpts.getBoolean("support-x25519mlkem768") != true &&
+                    realityOpts.getBoolean("support_x25519mlkem768") != true
             }
 
             if (bean.type == "tcp" && bean.headerType != null && bean.headerType == "http") {

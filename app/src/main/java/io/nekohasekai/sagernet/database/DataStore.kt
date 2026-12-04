@@ -154,7 +154,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var domainStrategy by configurationStore.string(Key.DOMAIN_STRATEGY) { "AsIs" }
     var trafficSniffing by configurationStore.boolean(Key.TRAFFIC_SNIFFING) { true }
-    var destinationOverride by configurationStore.boolean(Key.DESTINATION_OVERRIDE)
+    var destinationOverride by configurationStore.boolean(Key.DESTINATION_OVERRIDE) { true }
     var outboundDomainStrategy by configurationStore.string(Key.OUTBOUND_DOMAIN_STRATEGY) { "AsIs" }
     var outboundDomainStrategyForDirect by configurationStore.string(Key.OUTBOUND_DOMAIN_STRATEGY_FOR_DIRECT) { "AsIs" }
 
@@ -164,7 +164,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var allowAccess by configurationStore.boolean(Key.ALLOW_ACCESS)
     var speedInterval by configurationStore.stringToInt(Key.SPEED_INTERVAL)
 
-    var remoteDns by configurationStore.stringNotBlack(Key.REMOTE_DNS) { "tcp://1.1.1.1" }
+    var remoteDns by configurationStore.stringNotBlack(Key.REMOTE_DNS) { "https://1.1.1.1/dns-query" }
     var directDns by configurationStore.stringNotBlack(Key.DIRECT_DNS) {
         val locale = when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> SagerNet.locale.systemLocales[0]!!
@@ -181,7 +181,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var bootstrapDns by configurationStore.stringNotBlack(Key.BOOTSTRAP_DNS)
     var useLocalDnsAsDirectDns by configurationStore.boolean(Key.USE_LOCAL_DNS_AS_DIRECT_DNS) { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
     var useLocalDnsAsBootstrapDns by configurationStore.boolean(Key.USE_LOCAL_DNS_AS_BOOTSTRAP_DNS) { true }
-    var enableFakeDns by configurationStore.boolean(Key.ENABLE_FAKEDNS)
+    var enableFakeDns by configurationStore.boolean(Key.ENABLE_FAKEDNS) { true }
     var hijackDns by configurationStore.boolean(Key.HIJACK_DNS)
     var hosts by configurationStore.string(Key.DNS_HOSTS)
     var enableDnsRouting by configurationStore.boolean(Key.ENABLE_DNS_ROUTING) { true }
