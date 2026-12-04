@@ -76,7 +76,7 @@ class DnsQueriesBottomSheet(
 
             list.add(ListItem.Header("核心 DNS 服务器与策略配置"))
 
-            val remote = DataStore.remoteDns.ifEmpty { "tcp://1.1.1.1" }
+            val remote = DataStore.remoteDns.ifEmpty { "https://1.1.1.1/dns-query" }
             list.add(ListItem.DnsConfigItem("远程 DNS (Remote)", remote))
 
             val direct = if (DataStore.useLocalDnsAsDirectDns) "系统默认 (Localhost)" else DataStore.directDns.ifEmpty { "https://dns.alidns.com/dns-query" }
