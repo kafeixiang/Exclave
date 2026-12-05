@@ -105,6 +105,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.V2RayConfig.WebSocketObject
 import io.nekohasekai.sagernet.fmt.v2ray.V2RayConfig.WireGuardOutboundConfigurationObject
 import io.nekohasekai.sagernet.fmt.v2ray.VLESSBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.normalizeUTLSFingerprint
 import io.nekohasekai.sagernet.fmt.v2ray.supportedVlessFlow
 import io.nekohasekai.sagernet.fmt.v2ray.getXrayRange
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
@@ -926,8 +927,11 @@ fun buildV2RayConfig(
                                                     "ws" -> !bean.wsUseBrowserForwarder
                                                     else -> true
                                                 }
-                                                if (canSetFingerprint && bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
+                                                if (canSetFingerprint) {
+                                                    val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                                    if (normalizedFp.isNotEmpty()) {
+                                                        fingerprint = normalizedFp
+                                                    }
                                                 }
                                                 if (bean.echEnabled) {
                                                     ech = TLSObject.ECHObject().apply {
@@ -965,7 +969,7 @@ fun buildV2RayConfig(
                                                     else -> true
                                                 }
                                                 if (canSetFingerprint) {
-                                                    fingerprint = bean.utlsFingerprint.ifEmpty { "chrome" }
+                                                    fingerprint = normalizeUTLSFingerprint(bean.utlsFingerprint).ifEmpty { "chrome_auto" }
                                                 }
                                                 if (DataStore.realityDisableX25519Mlkem768 || bean.realityDisableX25519Mlkem768 && !forExport) {
                                                     disableX25519MLKEM768 = true
@@ -1762,7 +1766,7 @@ fun buildV2RayConfig(
                                                 if (bean.realityShortId.isNotEmpty()) {
                                                     shortId = bean.realityShortId
                                                 }
-                                                fingerprint = bean.utlsFingerprint.ifEmpty { "chrome" }
+                                                fingerprint = normalizeUTLSFingerprint(bean.utlsFingerprint).ifEmpty { "chrome_auto" }
                                                 if (DataStore.realityDisableX25519Mlkem768 || bean.realityDisableX25519Mlkem768 && !forExport) {
                                                     disableX25519MLKEM768 = true
                                                 }

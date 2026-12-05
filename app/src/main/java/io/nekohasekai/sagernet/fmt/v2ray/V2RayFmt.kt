@@ -64,6 +64,23 @@ val nonRawTransportName = arrayOf(
     "hysteria2", "hy2", "mekya"
 )
 
+fun normalizeUTLSFingerprint(raw: String?): String {
+    val fp = raw?.trim()?.lowercase()?.removePrefix("hello") ?: return ""
+    return when (fp) {
+        "", "none" -> ""
+        "chrome" -> "chrome_auto"
+        "firefox" -> "firefox_auto"
+        "safari" -> "safari_auto"
+        "ios" -> "ios_auto"
+        "edge" -> "edge_auto"
+        "360" -> "360_auto"
+        "qq" -> "qq_auto"
+        "android" -> "android_11_okhttp"
+        "random" -> "randomized"
+        else -> fp
+    }
+}
+
 fun parseV2Ray(link: String): StandardV2RayBean {
     // https://github.com/XTLS/Xray-core/issues/91
     // https://github.com/XTLS/Xray-core/discussions/716
@@ -174,7 +191,7 @@ fun parseV2Ray(link: String): StandardV2RayBean {
                 bean.alpn = it.split(",").joinToString("\n")
             }
             (url.queryParameter("fp") ?: url.queryParameter("fingerprint"))?.takeIf { it.isNotEmpty() }?.let {
-                bean.utlsFingerprint = it
+                bean.utlsFingerprint = normalizeUTLSFingerprint(it)
             }
             if (bean is VLESSBean) {
                 url.queryParameter("flow")?.let {
@@ -269,8 +286,7 @@ fun parseV2Ray(link: String): StandardV2RayBean {
                 bean.realityMldsa65Verify = it
             }
             (url.queryParameter("fp") ?: url.queryParameter("fingerprint"))?.takeIf { it.isNotEmpty() }?.let {
-                bean.realityFingerprint = it
-                bean.utlsFingerprint = it
+                bean.utlsFingerprint = normalizeUTLSFingerprint(it)
             }
             if (bean is VLESSBean) {
                 url.queryParameter("flow")?.let {
@@ -977,7 +993,6 @@ fun StandardV2RayBean.toUri(): String? {
                 }
             }
             val fp = utlsFingerprint?.takeIf { it.isNotEmpty() }
-                ?: realityFingerprint?.takeIf { it.isNotEmpty() }
             if (fp != null) {
                 builder.addQueryParameter("fp", fp)
             }
@@ -1050,9 +1065,7 @@ fun StandardV2RayBean.toUri(): String? {
                 }
                 builder.addQueryParameter("pqv", realityMldsa65Verify)
             }
-            val fp = realityFingerprint?.takeIf { it.isNotEmpty() }
-                ?: utlsFingerprint?.takeIf { it.isNotEmpty() }
-                ?: "chrome"
+            val fp = normalizeUTLSFingerprint(utlsFingerprint).ifEmpty { "chrome_auto" }
             builder.addQueryParameter("fp", fp)
             if (this is VLESSBean && !flow.isNullOrEmpty()) {
                 builder.addQueryParameter("flow", flow)

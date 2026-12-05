@@ -34,6 +34,7 @@ import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VLESSBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.normalizeUTLSFingerprint
 import io.nekohasekai.sagernet.ktx.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -372,12 +373,12 @@ object OpenOnlineConfigUpdater : GroupUpdater() {
         bean.sni = profile.getString("sni") ?: ""
         bean.alpn = profile.getString("alpn") ?: ""
         bean.allowInsecure = profile.getBoolean("allowInsecure") ?: false
-        bean.utlsFingerprint = profile.getString("utlsFingerprint") ?: ""
+        bean.utlsFingerprint = normalizeUTLSFingerprint(profile.getString("utlsFingerprint"))
         bean.grpcServiceName = profile.getString("serviceName") ?: ""
         if (bean.security == "reality") {
             bean.realityPublicKey = profile.getString("realityPublicKey") ?: ""
             bean.realityShortId = profile.getString("realityShortId") ?: ""
-            bean.realityFingerprint = profile.getString("realityFingerprint") ?: "chrome"
+            bean.utlsFingerprint = normalizeUTLSFingerprint(profile.getString("realityFingerprint") ?: bean.utlsFingerprint).ifEmpty { "chrome_auto" }
         }
     }
 

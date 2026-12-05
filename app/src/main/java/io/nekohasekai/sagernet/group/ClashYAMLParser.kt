@@ -50,6 +50,7 @@ import io.nekohasekai.sagernet.fmt.tuic5.supportedTuic5CongestionControl
 import io.nekohasekai.sagernet.fmt.tuic5.supportedTuic5RelayMode
 import io.nekohasekai.sagernet.fmt.v2ray.VLESSBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.normalizeUTLSFingerprint
 import io.nekohasekai.sagernet.fmt.v2ray.supportedKcpQuicHeaderType
 import io.nekohasekai.sagernet.fmt.v2ray.supportedVmessMethod
 import io.nekohasekai.sagernet.fmt.v2ray.supportedXhttpMode
@@ -293,8 +294,7 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
             val rawFp = proxy.getString("fingerprint")?.trim()?.takeIf { it.isNotEmpty() }
 
             if (clientFp != null) {
-                bean.utlsFingerprint = clientFp
-                bean.realityFingerprint = clientFp
+                bean.utlsFingerprint = normalizeUTLSFingerprint(clientFp)
             }
 
             if (rawFp != null) {
@@ -302,8 +302,7 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                     bean.pinnedPeerCertificateSha256 = rawFp.replace(":", "").replace(" ", "")
                     bean.allowInsecure = true
                 } else {
-                    bean.utlsFingerprint = rawFp
-                    bean.realityFingerprint = rawFp
+                    bean.utlsFingerprint = normalizeUTLSFingerprint(rawFp)
                 }
             }
 
@@ -413,8 +412,7 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                     ?: realityOpts.getString("client_fingerprint")
                     ?: realityOpts.getString("fingerprint")
                 if (!realityFp.isNullOrEmpty()) {
-                    bean.realityFingerprint = realityFp
-                    bean.utlsFingerprint = realityFp
+                    bean.utlsFingerprint = normalizeUTLSFingerprint(realityFp)
                 }
                 val realitySni = realityOpts.getString("server-name") ?: realityOpts.getString("sni")
                 if (!realitySni.isNullOrEmpty() && bean.sni.isNullOrEmpty()) {

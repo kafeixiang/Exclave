@@ -435,7 +435,8 @@ class BaseService {
                             if (data.proxy?.v2rayPoint != null) {
                                 // 利用当前运行的进程探测，不启动新进程，极度省电
                                 result = Libexclavecore.urlTest(
-                                    data.proxy!!.v2rayPoint, TAG_SOCKS, DataStore.connectionTestURL, 5000
+                                    data.proxy!!.v2rayPoint, "", DataStore.connectionTestURL, 5000,
+                                    DataStore.unifiedDelay
                                 )
                             }
                         } catch (e: Exception) {
@@ -506,7 +507,10 @@ class BaseService {
                             // 如果是当前节点，利用现有进程测试以省电
                             if (proxy.id == currentProfile.id && data.proxy?.v2rayPoint != null) {
                                 try {
-                                    val delay = Libexclavecore.urlTest(data.proxy!!.v2rayPoint, TAG_SOCKS, DataStore.connectionTestURL, 5000)
+                                    val delay = Libexclavecore.urlTest(
+                                        data.proxy!!.v2rayPoint, "", DataStore.connectionTestURL, 5000,
+                                        DataStore.unifiedDelay
+                                    )
                                     proxy.ping = if (delay > 0) delay else -1
                                     proxy.status = if (delay > 0) 1 else 3
                                     if (delay > 0) proxy.error = null
