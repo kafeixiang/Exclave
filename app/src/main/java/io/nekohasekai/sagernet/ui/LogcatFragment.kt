@@ -59,11 +59,7 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat),
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         _binding = LayoutLogcatBinding.bind(view)
-        if (!Theme.isCupertino()) {
-            val classicBg = Theme.getClassicListBackgroundColor()
-            view.setBackgroundColor(classicBg)
-            binding.logsScrollView.setBackgroundColor(classicBg)
-        }
+        view.applyClassicBackgroundIfNeeded(binding.logsScrollView)
         toolbar.setTitle(R.string.menu_log)
 
         toolbar.inflateMenu(R.menu.logcat_menu)

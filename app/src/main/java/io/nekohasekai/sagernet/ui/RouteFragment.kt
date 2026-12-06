@@ -62,10 +62,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         toolbar.setOnMenuItemClickListener(this)
 
         ruleListView = view.findViewById(R.id.route_list)
-        if (!Theme.isCupertino()) {
-            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-            ruleListView.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        view.applyClassicBackgroundIfNeeded(ruleListView)
         ruleListView.layoutManager = FixedLinearLayoutManager(ruleListView)
         ruleListView.applyGlassBlur()
         ViewCompat.setOnApplyWindowInsetsListener(ruleListView) { v, insets ->
