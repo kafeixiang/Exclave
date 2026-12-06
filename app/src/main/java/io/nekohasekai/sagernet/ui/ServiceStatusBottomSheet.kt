@@ -12,11 +12,25 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.ItemDashboardLatencyServiceBinding
 import io.nekohasekai.sagernet.databinding.LayoutServiceStatusSheetBinding
 
-class ServiceStatusBottomSheet(
-    private val latencyMap: Map<String, Int>,
-    private val onTargetSelected: (ServiceTarget) -> Unit,
-    private val onTestAllRequested: () -> Unit,
-) : BottomSheetDialogFragment() {
+class ServiceStatusBottomSheet : BottomSheetDialogFragment {
+
+    private var latencyMap: Map<String, Int> = emptyMap()
+    private var onTargetSelected: (ServiceTarget) -> Unit = {}
+    private var onTestAllRequested: () -> Unit = {}
+    private var hasInitializedState: Boolean = false
+
+    constructor() : super()
+
+    constructor(
+        latencyMap: Map<String, Int>,
+        onTargetSelected: (ServiceTarget) -> Unit,
+        onTestAllRequested: () -> Unit,
+    ) : super() {
+        this.latencyMap = latencyMap
+        this.onTargetSelected = onTargetSelected
+        this.onTestAllRequested = onTestAllRequested
+        this.hasInitializedState = true
+    }
 
     private var _binding: LayoutServiceStatusSheetBinding? = null
     private val binding get() = _binding!!
@@ -32,6 +46,10 @@ class ServiceStatusBottomSheet(
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (!hasInitializedState) {
+            dismissAllowingStateLoss()
+            return
+        }
 
         binding.btnSheetTestAll.setOnClickListener {
             onTestAllRequested()

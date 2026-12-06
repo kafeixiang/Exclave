@@ -19,9 +19,15 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 
-class MemoryStatsBottomSheet(
-    private val onGcExecuted: () -> Unit = {}
-) : BottomSheetDialogFragment() {
+class MemoryStatsBottomSheet : BottomSheetDialogFragment {
+
+    private var onGcExecuted: () -> Unit = {}
+
+    constructor() : super()
+
+    constructor(onGcExecuted: () -> Unit) : super() {
+        this.onGcExecuted = onGcExecuted
+    }
 
     private var _binding: LayoutMemoryStatsSheetBinding? = null
     private val binding get() = _binding!!

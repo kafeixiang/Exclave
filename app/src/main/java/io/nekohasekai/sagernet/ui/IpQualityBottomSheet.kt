@@ -20,12 +20,28 @@ import io.nekohasekai.sagernet.databinding.LayoutIpQualitySheetBinding
 import io.nekohasekai.sagernet.ktx.applyGlassBlur
 import io.nekohasekai.sagernet.utils.Theme
 
-class IpQualityBottomSheet(
-    private var geoIpInfo: DashboardFragment.GeoIpData,
-    private var isIpMasked: Boolean,
-    private val onHideIpChanged: (Boolean) -> Unit = {},
-    private val onRefreshRequested: () -> Unit = {}
-) : BottomSheetDialogFragment() {
+class IpQualityBottomSheet : BottomSheetDialogFragment {
+
+    private var geoIpInfo: DashboardFragment.GeoIpData = DashboardFragment.GeoIpData()
+    private var isIpMasked: Boolean = false
+    private var onHideIpChanged: (Boolean) -> Unit = {}
+    private var onRefreshRequested: () -> Unit = {}
+    private var hasInitializedState: Boolean = false
+
+    constructor() : super()
+
+    constructor(
+        geoIpInfo: DashboardFragment.GeoIpData,
+        isIpMasked: Boolean,
+        onHideIpChanged: (Boolean) -> Unit = {},
+        onRefreshRequested: () -> Unit = {}
+    ) : super() {
+        this.geoIpInfo = geoIpInfo
+        this.isIpMasked = isIpMasked
+        this.onHideIpChanged = onHideIpChanged
+        this.onRefreshRequested = onRefreshRequested
+        this.hasInitializedState = true
+    }
 
     private var _binding: LayoutIpQualitySheetBinding? = null
     private val binding get() = _binding!!
@@ -42,6 +58,10 @@ class IpQualityBottomSheet(
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (!hasInitializedState) {
+            dismissAllowingStateLoss()
+            return
+        }
         binding.root.applyGlassBlur()
 
         bindData()
