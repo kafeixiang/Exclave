@@ -22,9 +22,15 @@ import io.nekohasekai.sagernet.ktx.applyItemEntryAnimation
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 
-class DnsQueriesBottomSheet(
-    private val onRefreshDnsRequested: () -> Unit
-) : BottomSheetDialogFragment() {
+class DnsQueriesBottomSheet : BottomSheetDialogFragment {
+
+    private var onRefreshDnsRequested: () -> Unit = {}
+
+    constructor() : super()
+
+    constructor(onRefreshDnsRequested: () -> Unit) : super() {
+        this.onRefreshDnsRequested = onRefreshDnsRequested
+    }
 
     private var _binding: LayoutDnsQueriesSheetBinding? = null
     private val binding get() = _binding!!
