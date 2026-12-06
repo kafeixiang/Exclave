@@ -300,6 +300,7 @@
     <string name="connecting">Connecting…</string>
     <string name="vpn_connected">Connected, tap to check connection</string>
     <string name="not_connected">Not connected</string>
+    <string name="tap_to_check_connection">Tap to test</string>
     <!-- subscriptions -->
     <string name="subscriptions">Subscriptions</string>
     <string name="cleartext_http_warning">Cleartext HTTP traffic is insecure</string>
@@ -590,6 +591,8 @@
     <string name="no">No</string>
     <string name="log_level">Log level</string>
     <string name="fab_style">Floating action button style</string>
+    <string name="fab_style_fluid_morph">Apple Fluid Morph (Seamless)</string>
+    <string name="fab_style_floating_island">macOS Floating Island (Detached)</string>
     <string name="wireguard_keepalive_interval">Persistent keepalive (s)</string>
     <string name="language">Language</string>
     <string name="language_system_default">System default</string>

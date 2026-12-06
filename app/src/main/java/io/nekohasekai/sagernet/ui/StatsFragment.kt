@@ -40,6 +40,7 @@ import io.nekohasekai.sagernet.databinding.LayoutTrafficListBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.utils.FormatFileSizeCompat
 import io.nekohasekai.sagernet.utils.PackageCache
+import io.nekohasekai.sagernet.utils.Theme
 
 class StatsFragment : Fragment(R.layout.layout_traffic_list) {
 
@@ -53,7 +54,7 @@ class StatsFragment : Fragment(R.layout.layout_traffic_list) {
                         or WindowInsetsCompat.Type.displayCutout()
             )
             v.updatePadding(
-                bottom = bars.bottom + dp2px(64),
+                bottom = bars.bottom + dp2px(112),
             )
             insets
         }
@@ -65,11 +66,15 @@ class StatsFragment : Fragment(R.layout.layout_traffic_list) {
             v.updatePadding(
                 left = bars.left + dp2px(4),
                 right = bars.right + dp2px(4),
-                bottom = bars.bottom + dp2px(64),
+                bottom = bars.bottom + dp2px(112),
             )
             insets
         }
         binding = LayoutTrafficListBinding.bind(view)
+        if (!Theme.isCupertino()) {
+            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
+            binding.trafficList.setBackgroundColor(Theme.getClassicListBackgroundColor())
+        }
         adapter = ActiveAdapter()
         binding.trafficList.layoutManager = FixedLinearLayoutManager(binding.trafficList)
         binding.trafficList.applyGlassBlur()
