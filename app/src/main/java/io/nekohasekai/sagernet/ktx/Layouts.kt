@@ -41,6 +41,20 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.utils.Theme
 
+fun View.applyClassicBackgroundIfNeeded(vararg extraViews: View?) {
+    if (!Theme.isCupertino()) {
+        val classicBg = Theme.getClassicListBackgroundColor()
+        setBackgroundColor(classicBg)
+        extraViews.forEach { it?.setBackgroundColor(classicBg) }
+    }
+}
+
+fun View.applyPreferenceBackground(listView: View, respectWallpaper: Boolean = true) {
+    val useClassic = !Theme.isCupertino() && (!respectWallpaper || !Theme.isWallpaperTheme())
+    setBackgroundColor(if (useClassic) Theme.getClassicListBackgroundColor() else Color.TRANSPARENT)
+    listView.setBackgroundColor(Color.TRANSPARENT)
+}
+
 fun RecyclerView.applyGlassBlur() {
     for (i in itemDecorationCount - 1 downTo 0) {
         val deco = getItemDecorationAt(i)

@@ -191,9 +191,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (!Theme.isCupertino()) {
-            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        view.applyClassicBackgroundIfNeeded()
         if (!select) {
             toolbar.inflateMenu(R.menu.add_profile_menu)
             toolbar.setOnMenuItemClickListener(this)
@@ -1653,10 +1651,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
             setupLayoutManager()
             configurationListView.layoutManager = layoutManager
-            if (!Theme.isCupertino()) {
-                view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-                configurationListView.setBackgroundColor(Theme.getClassicListBackgroundColor())
-            }
+            view.applyClassicBackgroundIfNeeded(configurationListView)
             configurationListView.applyGlassBlur()
             adapter = ConfigurationAdapter()
             ProfileManager.addListener(adapter)

@@ -63,9 +63,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
         super.onViewCreated(view, savedInstanceState)
         _binding = LayoutAboutBinding.bind(view)
 
-        if (!Theme.isCupertino()) {
-            binding.layoutAbout.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        binding.layoutAbout.applyClassicBackgroundIfNeeded()
 
         toolbar.setTitle(R.string.menu_about)
 

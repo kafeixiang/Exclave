@@ -38,6 +38,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.applyPreferenceBackground
 import io.nekohasekai.sagernet.ktx.applyGlassBlur
 import io.nekohasekai.sagernet.ktx.app
 import io.nekohasekai.sagernet.ktx.isHTTPorHTTPSURL
@@ -278,13 +279,7 @@ class AssetEditActivity(
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
-            if (!Theme.isCupertino() && !Theme.isWallpaperTheme()) {
-                view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-                listView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            } else {
-                view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                listView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            }
+            view.applyPreferenceBackground(listView)
             setDivider(null)
             setDividerHeight(0)
             listView.applyGlassBlur()

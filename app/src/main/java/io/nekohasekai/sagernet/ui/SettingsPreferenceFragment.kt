@@ -77,13 +77,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
 
         listView.layoutManager = FixedLinearLayoutManager(listView)
-        if (!Theme.isCupertino()) {
-            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-            listView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        } else {
-            view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-            listView.setBackgroundColor(android.graphics.Color.TRANSPARENT)
-        }
+        view.applyPreferenceBackground(listView, respectWallpaper = false)
         setDivider(null)
         setDividerHeight(0)
         listView.applyGlassBlur()

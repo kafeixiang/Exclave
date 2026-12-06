@@ -108,9 +108,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         super.onViewCreated(view, savedInstanceState)
 
         val binding = LayoutBackupBinding.bind(view)
-        if (!Theme.isCupertino()) {
-            binding.root.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        binding.root.applyClassicBackgroundIfNeeded()
         binding.card.applyGlassBlur()
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
             val bars = insets.getInsets(

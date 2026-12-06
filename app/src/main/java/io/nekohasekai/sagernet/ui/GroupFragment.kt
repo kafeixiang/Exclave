@@ -62,18 +62,13 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        if (!Theme.isCupertino()) {
-            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
 
         toolbar.setTitle(R.string.menu_group)
         toolbar.inflateMenu(R.menu.add_group_menu)
         toolbar.setOnMenuItemClickListener(this)
 
         groupListView = view.findViewById(R.id.group_list)
-        if (!Theme.isCupertino()) {
-            groupListView.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        view.applyClassicBackgroundIfNeeded(groupListView)
         ViewCompat.setOnApplyWindowInsetsListener(groupListView) { v, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars()
