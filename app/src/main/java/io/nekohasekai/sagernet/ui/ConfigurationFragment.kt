@@ -48,6 +48,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -92,7 +93,6 @@ import kotlinx.coroutines.sync.withLock
 import java.util.*
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.zip.ZipInputStream
-import kotlin.concurrent.timerTask
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.fmt.internal.BalancerBean
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
@@ -955,8 +955,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         lateinit var dialog: AlertDialog
         val results = ArrayList<ProxyEntity>()
         val adapter = TestAdapter()
-        val scrollTimer = Timer("insert timer")
-        var currentTask: TimerTask? = null
+        private var scrollJob: Job? = null
 
         fun show(): AlertDialog {
             dialog = MaterialAlertDialogBuilder(requireContext())
@@ -1026,16 +1025,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                     results.add(profile)
                     val newIndex = results.size - 1
                     adapter.notifyItemInserted(newIndex)
-                    try {
-                        scrollTimer.schedule(timerTask {
-                            binding.listView.post {
-                                if (currentTask == this) binding.listView.smoothScrollToPosition(newIndex)
-                            }
-                        }.also {
-                            currentTask?.cancel()
-                            currentTask = it
-                        }, 500L)
-                    } catch (_: Exception) {}
+                    scrollJob?.cancel()
+                    if (isAdded && view != null) {
+                        scrollJob = viewLifecycleOwner.lifecycleScope.launch {
+                            delay(500L)
+                            binding.listView.smoothScrollToPosition(newIndex)
+                        }
+                    }
                 }
             }
         }
@@ -1074,11 +1070,8 @@ class ConfigurationFragment @JvmOverloads constructor(
         fun isDialogInitialized(): Boolean = ::dialog.isInitialized
 
         fun close() {
-            runCatching {
-                currentTask?.cancel()
-                currentTask = null
-                scrollTimer.cancel()
-            }
+            scrollJob?.cancel()
+            scrollJob = null
         }
 
         init {

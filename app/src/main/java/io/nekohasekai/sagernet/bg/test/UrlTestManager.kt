@@ -28,6 +28,9 @@ import io.nekohasekai.sagernet.ui.MainActivity
 import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 class UrlTestCancelReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -62,28 +65,32 @@ object UrlTestManager {
         listeners.remove(listener)
     }
 
-    @Volatile
-    var isTesting: Boolean = false
-        private set
+    private val testing = AtomicBoolean(false)
+    val isTesting: Boolean
+        get() = testing.get()
 
+    @Volatile
     var currentGroupId: Long = -1L
         private set
 
+    @Volatile
     var totalCount: Int = 0
         private set
 
-    var finishedCount: Int = 0
-        private set
+    private val _finishedCount = AtomicInteger(0)
+    val finishedCount: Int
+        get() = _finishedCount.get()
 
-    var successCount: Int = 0
-        private set
+    private val _successCount = AtomicInteger(0)
+    val successCount: Int
+        get() = _successCount.get()
 
     val results = CopyOnWriteArrayList<ProxyEntity>()
 
     private var testJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private var wakeLock: PowerManager.WakeLock? = null
-    private var lastNotificationUpdateTime = 0L
+    private val lastNotificationUpdateTime = AtomicLong(0L)
 
     fun canUseBrowserForwarder(profile: ProxyEntity): Boolean {
         return when (val bean = profile.requireBean()) {
@@ -110,14 +117,14 @@ object UrlTestManager {
     }
 
     fun startTest(context: Context, groupId: Long) {
-        if (isTesting) return
+        if (!testing.compareAndSet(false, true)) return
 
-        isTesting = true
+        val appContext = context.applicationContext ?: app
         currentGroupId = groupId
-        finishedCount = 0
-        successCount = 0
+        _finishedCount.set(0)
+        _successCount.set(0)
         results.clear()
-        lastNotificationUpdateTime = 0L
+        lastNotificationUpdateTime.set(0L)
 
         try {
             wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "exclave:urltest").apply {
@@ -136,7 +143,7 @@ object UrlTestManager {
                 listeners.forEach { it.onTestStarted(totalCount) }
             }
 
-            updateNotification(context, isFinished = false)
+            updateNotification(appContext, isFinished = false)
 
             val link = DataStore.connectionTestURL
             val timeout = 8000
@@ -180,23 +187,23 @@ object UrlTestManager {
                             profile.error = e.readableMessage
                         }
 
-                        synchronized(this@UrlTestManager) {
-                            finishedCount++
-                            if (profile.status == 1) {
-                                successCount++
-                            }
+                        val finished = _finishedCount.incrementAndGet()
+                        if (profile.status == 1) {
+                            _successCount.incrementAndGet()
                         }
 
                         ProfileManager.updateProfile(profile)
 
                         withContext(Dispatchers.Main) {
-                            listeners.forEach { it.onProfileUpdated(profile, finishedCount, totalCount) }
+                            listeners.forEach { it.onProfileUpdated(profile, finished, totalCount) }
                         }
 
                         val now = System.currentTimeMillis()
-                        if (now - lastNotificationUpdateTime > 500L || finishedCount == totalCount) {
-                            lastNotificationUpdateTime = now
-                            updateNotification(context, isFinished = false)
+                        val prev = lastNotificationUpdateTime.get()
+                        if ((now - prev > 500L || finished == totalCount) &&
+                            lastNotificationUpdateTime.compareAndSet(prev, now)
+                        ) {
+                            updateNotification(appContext, isFinished = false)
                         }
                     }
                 })
@@ -204,12 +211,12 @@ object UrlTestManager {
 
             workerJobs.joinAll()
 
-            finishTest(context)
+            finishTest(appContext)
         }
     }
 
-    private suspend fun finishTest(context: Context) {
-        isTesting = false
+    private suspend fun finishTest(appContext: Context) {
+        testing.set(false)
         releaseWakeLock()
 
         withContext(Dispatchers.Main) {
@@ -221,19 +228,18 @@ object UrlTestManager {
             MatsuriJSInterface.Default.destroyAllJsi()
         } catch (_: Exception) {}
 
-        updateNotification(context, isFinished = true)
+        updateNotification(appContext, isFinished = true)
 
         scope.launch {
             delay(8000)
             if (!isTesting) {
-                NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
+                NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
             }
         }
     }
 
     fun cancelTest() {
-        if (!isTesting) return
-        isTesting = false
+        if (!testing.compareAndSet(true, false)) return
         testJob?.cancel()
         releaseWakeLock()
 
