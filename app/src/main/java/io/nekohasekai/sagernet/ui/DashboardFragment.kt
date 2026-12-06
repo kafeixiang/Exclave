@@ -7,6 +7,8 @@ import android.animation.ObjectAnimator
 import android.animation.PropertyValuesHolder
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
@@ -17,8 +19,11 @@ import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
@@ -58,6 +63,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import libexclavecore.Libexclavecore
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -93,6 +100,8 @@ data class ServiceTarget(
 class DashboardFragment : Fragment(R.layout.layout_dashboard) {
 
     companion object {
+        private var hasStartedOnce = false
+
         val SERVICE_TARGETS = listOf(
             ServiceTarget("google", R.string.dashboard_google, "Google", R.drawable.ic_service_google, "https://www.google.com/generate_204"),
             ServiceTarget("youtube", R.string.dashboard_youtube, "YouTube", R.drawable.ic_service_youtube, "https://www.youtube.com"),
@@ -140,7 +149,11 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
     private var geoIpInfo = GeoIpData()
     private var latencyMap = mutableMapOf<String, Int>()
     private var serviceConnectedTime = 0L
-    private var isGeoIpHidden = false
+    private var isGeoIpHidden: Boolean
+        get() = DataStore.hideOutboundIp
+        set(value) {
+            DataStore.hideOutboundIp = value
+        }
     private val speedHistory = mutableListOf<Long>()
     private var lastAppStatsList: List<AppStats> = emptyList()
     private var activeConnectionsSheet: ConnectionsBottomSheet? = null
@@ -158,6 +171,24 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
     private var dbSnapshotJob: Job? = null
     private var uptimeJob: Job? = null
     private var touchHelper: ItemTouchHelper? = null
+
+    private val connect = registerForActivityResult(VpnRequestActivity.StartService()) {
+        if (it) (activity as? MainActivity)?.snackbar(R.string.vpn_permission_denied)?.show()
+    }
+
+    fun toggleVpn() {
+        val mainActivity = activity as? MainActivity
+        val currentState = mainActivity?.state ?: lastState
+        if (currentState.canStop) {
+            SagerNet.stopService()
+        } else {
+            if (DataStore.selectedProxy <= 0L && dbSnapshot.profileName == null) {
+                mainActivity?.snackbar(getString(R.string.group_status_empty))?.show()
+                return
+            }
+            connect.launch(null)
+        }
+    }
 
     private data class DashboardDbSnapshot(
         val profileId: Long = 0L,
@@ -191,7 +222,18 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         var location: String = "",
         var isp: String = "",
         var asn: String = "",
-        var countryCode: String = ""
+        var countryCode: String = "",
+        var ipType: String = "",
+        var qualityLevel: String = "",
+        var riskScore: Int = 0,
+        var isVpn: Boolean = false,
+        var isProxy: Boolean = false,
+        var isTor: Boolean = false,
+        var isDatacenter: Boolean = false,
+        var isMobile: Boolean = false,
+        var isAbuser: Boolean = false,
+        var organization: String = "",
+        var source: String = "ipquery.io"
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -260,8 +302,10 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
             lastState = mainActivity.state
             if (lastState == BaseService.State.Connected) {
                 if (serviceConnectedTime == 0L) serviceConnectedTime = SystemClock.elapsedRealtime()
-                fetchGeoIP()
+                fetchGeoIP(force = true)
                 testLatency()
+            } else if (geoIpInfo.ip.isEmpty()) {
+                fetchGeoIP(force = false)
             }
         }
 
@@ -273,6 +317,13 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
 
     override fun onResume() {
         super.onResume()
+        val mainActivity = activity as? MainActivity
+        if (mainActivity != null) {
+            val currentState = mainActivity.state
+            if (lastState != currentState) {
+                stateChanged(currentState, lastProfileName)
+            }
+        }
         refreshDbSnapshot()
         val parentPager = (parentFragment as? ConfigurationFragment)?.groupPager
         val isVisibleInPager = parentPager?.currentItem == 0
@@ -290,6 +341,8 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         uptimeJob = null
         dbSnapshotJob?.cancel()
         dbSnapshotJob = null
+        geoIpJob?.cancel()
+        geoIpJob = null
         touchHelper?.attachToRecyclerView(null)
         touchHelper = null
         activeConnectionsSheet = null
@@ -364,6 +417,13 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         isDashboardVisible = visible
         (activity as? MainActivity)?.updateTrafficTimeout()
         if (visible) {
+            val mainActivity = activity as? MainActivity
+            if (mainActivity != null) {
+                val currentState = mainActivity.state
+                if (lastState != currentState) {
+                    stateChanged(currentState, lastProfileName)
+                }
+            }
             refreshDbSnapshot()
             if (hasPendingUpdate && ::adapter.isInitialized) {
                 hasPendingUpdate = false
@@ -373,7 +433,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 if (statusIndex != -1) {
                     val holder = recyclerView?.findViewHolderForAdapterPosition(statusIndex) as? DashboardAdapter.StatusViewHolder
                     if (lastState == BaseService.State.Connected) {
-                        holder?.binding?.statusIcon?.let { holder.startBreathing(it) }
+                        holder?.startBreathing()
                     }
                 }
             }
@@ -463,6 +523,26 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         val firstCodePoint = 0x1F1E6 + (firstChar - 'A')
         val secondCodePoint = 0x1F1E6 + (secondChar - 'A')
         return String(Character.toChars(firstCodePoint)) + String(Character.toChars(secondCodePoint))
+    }
+
+    private fun getCountryFlagDrawable(countryCode: String?): Int? {
+        if (countryCode.isNullOrEmpty()) return null
+        return when (countryCode.uppercase(Locale.ROOT)) {
+            "CN" -> R.drawable.ic_flag_cn
+            "HK" -> R.drawable.ic_flag_hk
+            "TW" -> R.drawable.ic_flag_tw
+            "US" -> R.drawable.ic_flag_us
+            "JP" -> R.drawable.ic_flag_jp
+            "SG" -> R.drawable.ic_flag_sg
+            "KR" -> R.drawable.ic_flag_kr
+            "GB", "UK" -> R.drawable.ic_flag_gb
+            "DE" -> R.drawable.ic_flag_de
+            "FR" -> R.drawable.ic_flag_fr
+            "RU" -> R.drawable.ic_flag_ru
+            "CA" -> R.drawable.ic_flag_ca
+            "AU" -> R.drawable.ic_flag_au
+            else -> null
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -636,89 +716,273 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
             while (isAdded) {
                 if (isDashboardVisible && isResumed) {
                     if (lastState == BaseService.State.Connected) {
+                        adapter.updateItemWithPayload(ItemType.STATUS, PAYLOAD_STATUS)
                         adapter.updateItemWithPayload(ItemType.RUN_TIME, PAYLOAD_RUNTIME)
                     }
                     adapter.updateItemWithPayload(ItemType.MEMORY_INFO, PAYLOAD_MEMORY)
                 } else {
                     hasPendingUpdate = true
                 }
-                delay(2.seconds)
+                delay(1.seconds)
             }
         }
     }
 
     private var isFetchingGeoIP = false
+    private var geoIpJob: Job? = null
 
-    fun fetchGeoIP() {
-        if (isFetchingGeoIP) return
+    private suspend fun httpGetViaCore(urlStr: String, useProxyUds: Boolean, timeoutMs: Long = 5000L): String? {
+        return withTimeoutOrNull(timeoutMs) {
+            withContext(Dispatchers.IO) {
+                val client = Libexclavecore.newHttpClient()
+                try {
+                    if (useProxyUds) {
+                        val udsPath = SagerNet.deviceStorage.noBackupFilesDir.toString() + "/ipc.sock"
+                        client.useUDS(udsPath)
+                    }
+                    val req = client.newRequest().apply {
+                        setURL(urlStr)
+                        setUserAgent("Mozilla/5.0 (Android; Mobile) Exclave")
+                    }
+                    val resp = req.execute()
+                    resp.contentString?.takeIf { it.isNotBlank() }
+                } catch (_: Exception) {
+                    null
+                } finally {
+                    runCatching { client.close() }
+                }
+            }
+        }
+    }
+
+    private fun parseIpQueryJson(body: String, target: GeoIpData): Boolean {
+        return try {
+            val json = JSONObject(body)
+            val ip = json.optString("ip", "")
+            if (ip.isEmpty()) return false
+
+            target.ip = ip
+            val locObj = json.optJSONObject("location")
+            val country = locObj?.optString("country", "") ?: ""
+            val city = locObj?.optString("city", "") ?: ""
+            if (country.isNotEmpty() || city.isNotEmpty()) {
+                target.location = if (city.isNotEmpty() && country.isNotEmpty()) "$country, $city" else country.ifEmpty { city }
+            }
+            val cc = locObj?.optString("country_code", "") ?: ""
+            if (cc.isNotEmpty()) target.countryCode = cc
+
+            val ispObj = json.optJSONObject("isp")
+            val org = ispObj?.optString("org", "") ?: ""
+            val isp = ispObj?.optString("isp", "") ?: ""
+            if (org.isNotEmpty()) target.organization = org
+            if (org.isNotEmpty() || isp.isNotEmpty()) target.isp = org.ifEmpty { isp }
+            val asn = ispObj?.optString("asn", "") ?: ""
+            if (asn.isNotEmpty()) target.asn = asn
+
+            val riskObj = json.optJSONObject("risk")
+            if (riskObj != null) {
+                target.isDatacenter = riskObj.optBoolean("is_datacenter", false)
+                target.isMobile = riskObj.optBoolean("is_mobile", false)
+                target.isVpn = riskObj.optBoolean("is_vpn", false)
+                target.isProxy = riskObj.optBoolean("is_proxy", false)
+                target.isTor = riskObj.optBoolean("is_tor", false)
+                target.riskScore = riskObj.optInt("risk_score", 0)
+                target.isAbuser = target.riskScore >= 50
+            }
+
+            val appCtx = io.nekohasekai.sagernet.ktx.app
+            target.ipType = when {
+                target.isDatacenter -> appCtx.getString(R.string.ip_type_hosting)
+                target.isMobile -> appCtx.getString(R.string.ip_type_mobile)
+                else -> appCtx.getString(R.string.ip_type_residential)
+            }
+            target.qualityLevel = when {
+                target.isTor || target.isProxy || target.isVpn || target.riskScore >= 60 -> appCtx.getString(R.string.ip_quality_risky)
+                target.riskScore >= 25 -> appCtx.getString(R.string.ip_quality_normal)
+                else -> appCtx.getString(R.string.ip_quality_good)
+            }
+            target.source = "ipquery.io"
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun fetchGeoIP(force: Boolean = true) {
+        if (isFetchingGeoIP && !force) return
+        geoIpJob?.cancel()
         isFetchingGeoIP = true
 
-        geoIpInfo.ip = "获取中..."
-        geoIpInfo.location = "正在精准定位外网 IP 与地理位置..."
+        geoIpInfo.ip = ""
+        geoIpInfo.location = ""
         geoIpInfo.isp = ""
+        geoIpInfo.organization = ""
         geoIpInfo.asn = ""
         geoIpInfo.countryCode = ""
-        adapter.updateItemWithPayload(ItemType.GEOIP, PAYLOAD_GEOIP)
+        geoIpInfo.ipType = ""
+        geoIpInfo.qualityLevel = ""
+        geoIpInfo.riskScore = 0
+        geoIpInfo.isVpn = false
+        geoIpInfo.isProxy = false
+        geoIpInfo.isTor = false
+        geoIpInfo.isDatacenter = false
+        geoIpInfo.isMobile = false
+        geoIpInfo.isAbuser = false
+        geoIpInfo.source = ""
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        if (::adapter.isInitialized) {
+            adapter.updateItemWithPayload(ItemType.GEOIP, PAYLOAD_GEOIP)
+            adapter.updateItemWithPayload(ItemType.STATUS, PAYLOAD_STATUS)
+        }
+
+        val useProxyUds = lastState == BaseService.State.Connected && SagerNet.started
+        geoIpJob = lifecycleScope.launch(Dispatchers.IO) {
+            val result = GeoIpData()
             var success = false
+            var hasRichQuality = false
+            val appCtx = io.nekohasekai.sagernet.ktx.app
 
-            try {
-                val url = URL("https://api.ip.sb/geoip")
-                val connection = url.openConnection() as HttpURLConnection
-                connection.connectTimeout = 4000
-                connection.readTimeout = 4000
-                connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)")
-                if (connection.responseCode == 200) {
-                    val response = connection.inputStream.bufferedReader().readText()
-                    val json = JSONObject(response)
-                    val ip = json.optString("ip", "")
+            // Wave 1: ipquery.io (Single-shot IP + Geo + ASN + full risk/datacenter quality)
+            val w1 = httpGetViaCore("https://api.ipquery.io/?format=json", useProxyUds, 5000L)
+            if (w1 != null && parseIpQueryJson(w1, result)) {
+                success = true
+                hasRichQuality = true
+            }
+
+            // Wave 2: ipwho.is
+            if (!success && isActive) {
+                val w2 = httpGetViaCore("https://ipwho.is/", useProxyUds, 5000L)
+                if (w2 != null) {
+                    try {
+                        val json = JSONObject(w2)
+                        val ip = json.optString("ip", "")
+                        if (ip.isNotEmpty()) {
+                            result.ip = ip
+                            val country = json.optString("country", "")
+                            val city = json.optString("city", "")
+                            result.location = if (city.isNotEmpty()) "$country, $city" else country
+                            val conn = json.optJSONObject("connection")
+                            val isp = conn?.optString("isp", "") ?: ""
+                            val org = conn?.optString("org", "") ?: ""
+                            result.organization = org
+                            result.isp = org.ifEmpty { isp }
+                            val asn = conn?.optInt("asn", 0) ?: 0
+                            result.asn = if (asn != 0) "AS$asn" else ""
+                            result.countryCode = json.optString("country_code", "")
+                            val isHosting = org.contains("cloud", ignoreCase = true) ||
+                                org.contains("server", ignoreCase = true) ||
+                                org.contains("hosting", ignoreCase = true) ||
+                                org.contains("datacenter", ignoreCase = true) ||
+                                isp.contains("cloud", ignoreCase = true)
+                            result.isDatacenter = isHosting
+                            result.ipType = if (isHosting) appCtx.getString(R.string.ip_type_hosting) else appCtx.getString(R.string.ip_type_residential)
+                            result.qualityLevel = appCtx.getString(R.string.ip_quality_good)
+                            result.source = "ipwho.is"
+                            success = true
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+
+            // Wave 3: api.ip.sb
+            if (!success && isActive) {
+                val w3 = httpGetViaCore("https://api.ip.sb/geoip", useProxyUds, 5000L)
+                if (w3 != null) {
+                    try {
+                        val json = JSONObject(w3)
+                        val ip = json.optString("ip", "")
+                        if (ip.isNotEmpty()) {
+                            result.ip = ip
+                            val country = json.optString("country", "")
+                            val city = json.optString("city", "")
+                            result.location = if (city.isNotEmpty()) "$country, $city" else country
+                            val isp = json.optString("isp", "")
+                            result.isp = isp
+                            result.organization = json.optString("organization", isp)
+                            val asn = json.optInt("asn", 0)
+                            result.asn = if (asn != 0) "AS$asn" else ""
+                            result.countryCode = json.optString("country_code", "")
+                            result.ipType = appCtx.getString(R.string.ip_type_hosting)
+                            result.qualityLevel = appCtx.getString(R.string.ip_quality_good)
+                            result.source = "ip.sb"
+                            success = true
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+
+            // Wave 4: ipinfo.io
+            if (!success && isActive) {
+                val w4 = httpGetViaCore("https://ipinfo.io/json", useProxyUds, 5000L)
+                if (w4 != null) {
+                    try {
+                        val json = JSONObject(w4)
+                        val ip = json.optString("ip", "")
+                        if (ip.isNotEmpty()) {
+                            result.ip = ip
+                            val country = json.optString("country", "")
+                            val city = json.optString("city", "")
+                            result.countryCode = country
+                            result.location = if (city.isNotEmpty() && country.isNotEmpty()) "$country, $city" else country.ifEmpty { city }
+                            val orgRaw = json.optString("org", "")
+                            if (orgRaw.startsWith("AS", ignoreCase = true) && orgRaw.contains(" ")) {
+                                result.asn = orgRaw.substringBefore(" ")
+                                result.organization = orgRaw.substringAfter(" ")
+                                result.isp = result.organization
+                            } else {
+                                result.organization = orgRaw
+                                result.isp = orgRaw
+                            }
+                            result.ipType = appCtx.getString(R.string.ip_type_hosting)
+                            result.qualityLevel = appCtx.getString(R.string.ip_quality_good)
+                            result.source = "ipinfo.io"
+                            success = true
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+
+            // Wave 5: Cloudflare trace (ultra-reliable fallback)
+            if (!success && isActive) {
+                val w5 = httpGetViaCore("https://www.cloudflare.com/cdn-cgi/trace", useProxyUds, 5000L)
+                if (w5 != null) {
+                    val map = w5.lineSequence()
+                        .mapNotNull { line ->
+                            val idx = line.indexOf('=')
+                            if (idx > 0) line.substring(0, idx) to line.substring(idx + 1).trim() else null
+                        }.toMap()
+                    val ip = map["ip"].orEmpty()
                     if (ip.isNotEmpty()) {
-                        geoIpInfo.ip = ip
-                        val country = json.optString("country", "")
-                        val city = json.optString("city", "")
-                        geoIpInfo.location = if (city.isNotEmpty()) "$country, $city" else country
-                        geoIpInfo.isp = json.optString("isp", "")
-                        val asn = json.optInt("asn", 0)
-                        geoIpInfo.asn = if (asn != 0) "AS$asn" else ""
-                        geoIpInfo.countryCode = json.optString("country_code", "")
+                        result.ip = ip
+                        result.countryCode = map["loc"].orEmpty()
+                        result.location = map["loc"].orEmpty()
+                        result.ipType = appCtx.getString(R.string.ip_type_hosting)
+                        result.qualityLevel = appCtx.getString(R.string.ip_quality_good)
+                        result.source = "cloudflare"
                         success = true
                     }
                 }
-            } catch (_: Exception) {}
-
-            if (!success) {
-                try {
-                    val url = URL("http://ip-api.com/json")
-                    val connection = url.openConnection() as HttpURLConnection
-                    connection.connectTimeout = 4000
-                    connection.readTimeout = 4000
-                    connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android; Mobile)")
-                    if (connection.responseCode == 200) {
-                        val response = connection.inputStream.bufferedReader().readText()
-                        val json = JSONObject(response)
-                        val ip = json.optString("query", "")
-                        if (ip.isNotEmpty()) {
-                            geoIpInfo.ip = ip
-                            val country = json.optString("country", "")
-                            val city = json.optString("city", "")
-                            geoIpInfo.location = if (city.isNotEmpty()) "$country, $city" else country
-                            geoIpInfo.isp = json.optString("isp", "")
-                            geoIpInfo.asn = json.optString("as", "")
-                            geoIpInfo.countryCode = json.optString("countryCode", "")
-                            success = true
-                        }
-                    }
-                } catch (_: Exception) {}
             }
 
-            if (!success) {
-                val unavailableText = io.nekohasekai.sagernet.ktx.app.getString(R.string.unavailable)
-                geoIpInfo.ip = unavailableText
-                geoIpInfo.location = unavailableText
-                geoIpInfo.isp = ""
-                geoIpInfo.asn = ""
-                geoIpInfo.countryCode = ""
+            // Quality enrichment pass: if we got the exit IP from a basic source, enrich full quality via ipquery.io
+            if (success && !hasRichQuality && result.ip.isNotEmpty() && isActive) {
+                val enrichBody = httpGetViaCore("https://api.ipquery.io/${result.ip}?format=json", useProxyUds, 4000L)
+                    ?: httpGetViaCore("https://api.ipquery.io/${result.ip}?format=json", false, 4000L)
+                if (enrichBody != null) {
+                    parseIpQueryJson(enrichBody, result)
+                }
+            }
+
+            if (!isActive) return@launch
+
+            if (success) {
+                geoIpInfo = result
+            } else {
+                val unavailableText = appCtx.getString(R.string.unavailable)
+                geoIpInfo = GeoIpData(
+                    ip = unavailableText,
+                    location = unavailableText,
+                )
             }
 
             isFetchingGeoIP = false
@@ -726,9 +990,11 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 if (isAdded) {
                     if (isDashboardVisible && isResumed) {
                         adapter.updateItemWithPayload(ItemType.GEOIP, PAYLOAD_GEOIP)
+                        adapter.updateItemWithPayload(ItemType.STATUS, PAYLOAD_STATUS)
                     } else {
                         hasPendingUpdate = true
                     }
+                    (parentFragmentManager.findFragmentByTag("IpQualitySheet") as? IpQualityBottomSheet)?.updateData(geoIpInfo)
                 }
             }
         }
@@ -786,17 +1052,23 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
     fun stateChanged(state: BaseService.State, profileName: String?) {
         runOnMainDispatcher {
             if (!isAdded) return@runOnMainDispatcher
+            val prevState = lastState
             lastState = state
             lastProfileName = profileName
             if (state == BaseService.State.Connected) {
                 if (serviceConnectedTime == 0L) serviceConnectedTime = SystemClock.elapsedRealtime()
                 lifecycleScope.launch {
-                    delay(1.seconds)
-                    fetchGeoIP()
+                    delay(800L)
+                    if (isAdded && lastState == BaseService.State.Connected) {
+                        fetchGeoIP(force = true)
+                    }
                 }
                 testLatency()
             } else {
                 serviceConnectedTime = 0L
+                if (state == BaseService.State.Stopped && prevState == BaseService.State.Connected) {
+                    fetchGeoIP(force = true)
+                }
             }
             if (isDashboardVisible && isResumed) {
                 adapter.updateItemWithPayload(ItemType.STATUS, PAYLOAD_STATUS)
@@ -1091,13 +1363,13 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
 
         inner class StatusViewHolder(val binding: ItemDashboardStatusBinding) : RecyclerView.ViewHolder(binding.root) {
             private var breathingAnimator: ObjectAnimator? = null
+            private var badgeRotateAnimator: ObjectAnimator? = null
 
-            fun startBreathing(view: View) {
+            fun startBreathing(view: View = binding.btnMorphToggle) {
                 if (breathingAnimator != null) return
-                val alphaAnim = PropertyValuesHolder.ofFloat(View.ALPHA, 1.0f, 0.72f, 1.0f)
-                val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1.0f, 1.08f, 1.0f)
-                val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.0f, 1.08f, 1.0f)
-                breathingAnimator = ObjectAnimator.ofPropertyValuesHolder(view, alphaAnim, scaleX, scaleY).apply {
+                val scaleX = PropertyValuesHolder.ofFloat(View.SCALE_X, 1.0f, 1.03f, 1.0f)
+                val scaleY = PropertyValuesHolder.ofFloat(View.SCALE_Y, 1.0f, 1.03f, 1.0f)
+                breathingAnimator = ObjectAnimator.ofPropertyValuesHolder(view, scaleX, scaleY).apply {
                     duration = 2000L
                     repeatCount = ValueAnimator.INFINITE
                     interpolator = AccelerateDecelerateInterpolator()
@@ -1108,52 +1380,252 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
             fun stopBreathing() {
                 breathingAnimator?.cancel()
                 breathingAnimator = null
-                binding.statusIcon.alpha = 1.0f
-                binding.statusIcon.scaleX = 1.0f
-                binding.statusIcon.scaleY = 1.0f
+                binding.btnMorphToggle.alpha = 1.0f
+                binding.btnMorphToggle.scaleX = 1.0f
+                binding.btnMorphToggle.scaleY = 1.0f
             }
 
             fun syncBreathingState() {
                 if (lastState == BaseService.State.Connected) {
-                    startBreathing(binding.statusIcon)
+                    startBreathing()
                 } else {
                     stopBreathing()
                 }
             }
 
+            private fun startBadgeSpin() {
+                if (badgeRotateAnimator != null) return
+                badgeRotateAnimator = ObjectAnimator.ofFloat(binding.btnCountryBadge, View.ROTATION, 0f, 360f).apply {
+                    duration = 1200L
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+                    start()
+                }
+            }
+
+            private fun stopBadgeSpin() {
+                badgeRotateAnimator?.cancel()
+                badgeRotateAnimator = null
+                binding.btnCountryBadge.rotation = 0f
+            }
+
             fun bind() {
                 setupEditControls(ItemType.STATUS, itemView, binding.cardEditControls, binding.btnCardResize, binding.btnCardDelete)
+
+                binding.btnMorphToggle.setOnClickListener {
+                    binding.btnMorphToggle.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    toggleVpn()
+                }
+
+                binding.btnCountryBadge.applyCardPressAnimation()
+                binding.btnCountryBadge.setOnClickListener {
+                    binding.btnCountryBadge.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    fetchGeoIP()
+                }
+
+                val showQualitySheet = {
+                    if (parentFragmentManager.findFragmentByTag("IpQualitySheet") == null) {
+                        val sheet = IpQualityBottomSheet(
+                            geoIpInfo = geoIpInfo,
+                            isIpMasked = isGeoIpHidden,
+                            onHideIpChanged = { masked ->
+                                isGeoIpHidden = masked
+                                updatePartial()
+                            },
+                            onRefreshRequested = {
+                                fetchGeoIP()
+                            }
+                        )
+                        sheet.show(parentFragmentManager, "IpQualitySheet")
+                    }
+                }
+
+                binding.textOutboundIp.setOnClickListener {
+                    binding.textOutboundIp.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showQualitySheet()
+                }
+
+                binding.exitRow.setOnClickListener {
+                    binding.exitRow.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    showQualitySheet()
+                }
+
+                if (!isEditMode) {
+                    binding.root.setOnClickListener {
+                        binding.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        showQualitySheet()
+                    }
+                }
+
+                binding.textOutboundIp.setOnLongClickListener {
+                    val ip = geoIpInfo.ip
+                    if (ip.isNotEmpty() && ip != getString(R.string.unavailable)) {
+                        binding.textOutboundIp.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        SagerNet.trySetPrimaryClip(ip)
+                        (activity as? MainActivity)?.snackbar(getString(R.string.copied_ip))?.show()
+                        true
+                    } else {
+                        false
+                    }
+                }
+
                 updatePartial()
             }
 
             fun updatePartial() {
+                val context = itemView.context
+                val accentColor = Theme.getAccentColor(context)
                 val snapshot = dbSnapshot
-                val name = lastProfileName ?: snapshot.profileName ?: getString(R.string.group_status_empty)
-                val type = snapshot.profileType
-                binding.profileName.text = if (type.isNotEmpty()) "$name ($type)" else name
+                val profileName = lastProfileName ?: snapshot.profileName ?: getString(R.string.group_status_empty)
 
-                if (snapshot.profileName != null && snapshot.profileStatus > 0 && snapshot.profilePing > 0) {
-                    binding.currentPing.isVisible = true
-                    binding.currentPing.text = getString(R.string.available, snapshot.profilePing)
-                } else {
-                    binding.currentPing.isGone = true
-                }
-
+                // 1. Status Header & Chip
                 when (lastState) {
                     BaseService.State.Connected -> {
-                        binding.statusText.setText(R.string.connected)
-                        binding.statusIcon.setImageResource(R.drawable.ic_service_active)
-                        if (isDashboardVisible) {
-                            startBreathing(binding.statusIcon)
-                        } else {
-                            stopBreathing()
-                        }
+                        binding.chipStatus.setBackgroundResource(R.drawable.bg_dashboard_chip_ok)
+                        binding.chipStatusDot.isVisible = true
+                        binding.chipStatusDot.setBackgroundResource(R.drawable.bg_chip_dot_green)
+                        binding.chipStatusText.setText(R.string.status_running)
+                        binding.chipStatusText.setTextColor(ContextCompat.getColor(context, R.color.material_green_500))
+                        binding.statusHeaderGlyph.imageTintList = ColorStateList.valueOf(accentColor)
+                    }
+                    BaseService.State.Connecting -> {
+                        binding.chipStatus.setBackgroundResource(R.drawable.bg_dashboard_chip_warn)
+                        binding.chipStatusDot.isVisible = true
+                        binding.chipStatusDot.setBackgroundResource(R.drawable.bg_chip_dot_warn)
+                        binding.chipStatusText.setText(R.string.status_connecting)
+                        binding.chipStatusText.setTextColor(ContextCompat.getColor(context, R.color.material_orange_500))
+                        binding.statusHeaderGlyph.imageTintList = ColorStateList.valueOf(accentColor)
                     }
                     else -> {
-                        stopBreathing()
-                        binding.statusText.setText(R.string.disconnected)
-                        binding.statusIcon.setImageResource(R.drawable.ic_service_idle)
+                        val secondaryColor = context.getColorAttr(android.R.attr.textColorSecondary)
+                        binding.chipStatus.setBackgroundResource(R.drawable.bg_dashboard_chip_idle)
+                        binding.chipStatusDot.isVisible = false
+                        binding.chipStatusText.setText(R.string.status_not_running)
+                        binding.chipStatusText.setTextColor(secondaryColor)
+                        binding.statusHeaderGlyph.imageTintList = ColorStateList.valueOf(secondaryColor)
                     }
+                }
+
+                // 2. Exit Row: Country Badge
+                if (isFetchingGeoIP) {
+                    startBadgeSpin()
+                } else {
+                    stopBadgeSpin()
+                }
+
+                val countryCode = geoIpInfo.countryCode
+                val flagDrawable = getCountryFlagDrawable(countryCode)
+                if (flagDrawable != null) {
+                    binding.iconCountryBadge.setImageResource(flagDrawable)
+                    binding.iconCountryBadge.isVisible = true
+                    binding.iconCountryFallback.isVisible = false
+                    binding.textCountryCode.isVisible = false
+                } else {
+                    binding.iconCountryBadge.isVisible = false
+                    binding.iconCountryFallback.isVisible = true
+                    binding.textCountryCode.isVisible = false
+                }
+
+                // 3. Exit Row: Outbound IP / Node Headline
+                if (isGeoIpHidden) {
+                    binding.textOutboundIp.text = "•••.•••.•••.•••"
+                } else if (geoIpInfo.ip.isNotEmpty() && geoIpInfo.ip != getString(R.string.unavailable)) {
+                    binding.textOutboundIp.text = geoIpInfo.ip
+                } else if (isFetchingGeoIP) {
+                    binding.textOutboundIp.setText(R.string.querying)
+                } else if (lastState == BaseService.State.Connected) {
+                    binding.textOutboundIp.setText(R.string.service_failed)
+                } else {
+                    binding.textOutboundIp.text = "—"
+                }
+
+                // 4. Exit Row: IP Chips Row (Type + Quality)
+                val isFailed = lastState == BaseService.State.Connected &&
+                        !isFetchingGeoIP &&
+                        (geoIpInfo.ip.isEmpty() || geoIpInfo.ip == getString(R.string.unavailable))
+
+                if (isFailed) {
+                    binding.chipNodeType.isVisible = false
+                    binding.chipLatency.setText(R.string.tap_icon_to_retry)
+                    binding.chipLatency.setTextColor(context.getColorAttr(android.R.attr.textColorSecondary))
+                    binding.chipLatency.isVisible = true
+                } else {
+                    val resolvedType = geoIpInfo.ipType.ifEmpty {
+                        if (snapshot.profileType.isNotEmpty()) snapshot.profileType else if (lastState == BaseService.State.Connected) "机房" else "住宅"
+                    }
+                    binding.chipNodeType.text = resolvedType
+                    binding.chipNodeType.isVisible = true
+
+                    val level = geoIpInfo.qualityLevel.ifEmpty { "良好" }
+                    binding.chipLatency.text = "质量 $level"
+                    binding.chipLatency.isVisible = true
+                    when (level) {
+                        "高风险", getString(R.string.ip_quality_risky) -> {
+                            binding.chipLatency.setTextColor(0xFFFF3B30.toInt())
+                        }
+                        "良好", getString(R.string.ip_quality_good) -> {
+                            binding.chipLatency.setTextColor(0xFF34C759.toInt())
+                        }
+                        else -> {
+                            binding.chipLatency.setTextColor(accentColor)
+                        }
+                    }
+                }
+
+                // 5. Bottom Cells: 运行时长 & 出口组织
+                if (lastState == BaseService.State.Connected && serviceConnectedTime > 0L) {
+                    val seconds = ((SystemClock.elapsedRealtime() - serviceConnectedTime) / 1000L).coerceAtLeast(0L)
+                    val hrs = seconds / 3600
+                    val mins = (seconds % 3600) / 60
+                    val secs = seconds % 60
+                    binding.textCellRuntime.text = String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+                } else {
+                    binding.textCellRuntime.text = "—"
+                }
+
+                val orgInfo = geoIpInfo.organization.ifEmpty { geoIpInfo.isp }
+                if (orgInfo.isNotEmpty()) {
+                    val fullOrg = if (geoIpInfo.asn.isNotEmpty()) {
+                        val asnPrefix = if (geoIpInfo.asn.startsWith("AS", ignoreCase = true)) geoIpInfo.asn else "AS${geoIpInfo.asn}"
+                        "$orgInfo ($asnPrefix)"
+                    } else {
+                        orgInfo
+                    }
+                    binding.textCellOrg.text = fullOrg
+                } else if (lastState == BaseService.State.Connected) {
+                    binding.textCellOrg.text = profileName
+                } else {
+                    binding.textCellOrg.text = "—"
+                }
+
+                // 6. Right Start/Stop Toggle Button (Initial Liquid Glass -> Theme Accent Circle / cookie9Sided)
+                val isConnected = lastState == BaseService.State.Connected
+                val isConnecting = lastState == BaseService.State.Connecting
+                if (isConnected || isConnecting) {
+                    hasStartedOnce = true
+                }
+                val useAccentFill = hasStartedOnce
+
+                binding.btnMorphToggle.updateThemeColors()
+                binding.btnMorphToggle.setUseAccentFill(useAccentFill)
+                binding.btnMorphToggle.setConnecting(isConnecting)
+                binding.btnMorphToggle.setRunning(isConnected)
+                binding.btnToggleProgress.isVisible = isConnecting
+                binding.btnToggleProgress.indeterminateTintList = ColorStateList.valueOf(
+                    if (useAccentFill) Color.WHITE else accentColor
+                )
+
+                binding.bgCookieView.updateColors()
+                binding.bgCookieView.setRunning(isConnected)
+
+                if (isConnected) {
+                    if (isDashboardVisible) {
+                        startBreathing()
+                    } else {
+                        stopBreathing()
+                    }
+                } else {
+                    stopBreathing()
                 }
             }
         }
@@ -1297,6 +1769,10 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                     binding.geoipLocation.text = "* * * * *"
                     binding.geoipIsp.text = "* * * * * * * *"
                     binding.geoipIsp.isVisible = true
+                } else if (isFetchingGeoIP && geoIpInfo.ip.isEmpty()) {
+                    binding.geoipIp.text = "获取中..."
+                    binding.geoipLocation.text = "定位中..."
+                    binding.geoipIsp.isVisible = false
                 } else {
                     binding.geoipIp.text = geoIpInfo.ip.ifEmpty { getString(R.string.unavailable) }
                     val flag = countryCodeToEmoji(geoIpInfo.countryCode)
