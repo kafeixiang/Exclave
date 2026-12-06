@@ -31,6 +31,9 @@ import io.nekohasekai.sagernet.databinding.LayoutToolsBinding
 
 class ToolsFragment : ToolbarFragment(R.layout.layout_tools) {
 
+    private var _binding: LayoutToolsBinding? = null
+    private var tabLayoutMediator: TabLayoutMediator? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
@@ -47,14 +50,11 @@ class ToolsFragment : ToolbarFragment(R.layout.layout_tools) {
             insets
         }
 
-        val tools = mutableListOf<NamedFragment>()
-        tools.add(NetworkFragment())
-        tools.add(BackupFragment())
-
         val binding = LayoutToolsBinding.bind(view)
-        binding.toolsPager.adapter = ToolsAdapter(tools)
+        _binding = binding
+        binding.toolsPager.adapter = ToolsAdapter()
 
-        TabLayoutMediator(binding.toolsTab, binding.toolsPager) { tab, position ->
+        tabLayoutMediator = TabLayoutMediator(binding.toolsTab, binding.toolsPager) { tab, position ->
             tab.text = when (position) {
                 0 -> getString(R.string.tools_network)
                 else -> getString(R.string.backup)
@@ -62,16 +62,27 @@ class ToolsFragment : ToolbarFragment(R.layout.layout_tools) {
             tab.view.setOnLongClickListener { // clear toast
                 true
             }
-        }.attach()
+        }.also { it.attach() }
 
         (requireActivity() as? MainActivity)?.onBackPressedCallback?.isEnabled = true
     }
 
-    inner class ToolsAdapter(val tools: List<Fragment>) : FragmentStateAdapter(this) {
+    override fun onDestroyView() {
+        tabLayoutMediator?.detach()
+        tabLayoutMediator = null
+        _binding?.toolsPager?.adapter = null
+        _binding = null
+        super.onDestroyView()
+    }
 
-        override fun getItemCount() = tools.size
+    inner class ToolsAdapter : FragmentStateAdapter(this) {
 
-        override fun createFragment(position: Int) = tools[position]
+        override fun getItemCount() = 2
+
+        override fun createFragment(position: Int): Fragment = when (position) {
+            0 -> NetworkFragment()
+            else -> BackupFragment()
+        }
     }
 
 }
