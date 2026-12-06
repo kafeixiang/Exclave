@@ -139,7 +139,7 @@ object UrlTestManager {
             updateNotification(context, isFinished = false)
 
             val link = DataStore.connectionTestURL
-            val timeout = 5000
+            val timeout = 8000
             val workerJobs = mutableListOf<Job>()
 
             repeat(6) {
@@ -169,11 +169,14 @@ object UrlTestManager {
                             val result = instance.use { it.doTest() }
                             profile.status = 1
                             profile.ping = result
+                            profile.error = null
                         } catch (e: PluginManager.PluginNotFoundException) {
                             profile.status = -1
+                            profile.ping = 0
                             profile.error = e.readableMessage
                         } catch (e: Exception) {
                             profile.status = 3
+                            profile.ping = 0
                             profile.error = e.readableMessage
                         }
 
