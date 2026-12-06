@@ -104,10 +104,7 @@ class StatsFragment : Fragment(R.layout.layout_traffic_list) {
             insets
         }
         _binding = LayoutTrafficListBinding.bind(view)
-        if (!Theme.isCupertino()) {
-            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-            binding.trafficList.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        view.applyClassicBackgroundIfNeeded(binding.trafficList)
         adapter = ActiveAdapter()
         binding.trafficList.layoutManager = FixedLinearLayoutManager(binding.trafficList)
         (binding.trafficList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false

@@ -69,9 +69,7 @@ class TrafficFragment : ToolbarFragment(R.layout.layout_traffic),
         }
 
         _binding = LayoutTrafficBinding.bind(view)
-        if (!Theme.isCupertino()) {
-            binding.trafficPager.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        binding.trafficPager.applyClassicBackgroundIfNeeded()
         adapter = TrafficAdapter()
         binding.trafficPager.adapter = adapter
 

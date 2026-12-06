@@ -35,9 +35,7 @@ class NetworkFragment : NamedFragment(R.layout.layout_network) {
         super.onViewCreated(view, savedInstanceState)
 
         val binding = LayoutNetworkBinding.bind(view)
-        if (!Theme.isCupertino()) {
-            binding.root.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        binding.root.applyClassicBackgroundIfNeeded()
         binding.stunCard.applyGlassBlur()
         binding.probeCard.applyGlassBlur()
         ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, insets ->
