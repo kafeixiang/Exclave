@@ -105,6 +105,8 @@ import io.nekohasekai.sagernet.fmt.v2ray.V2RayConfig.WebSocketObject
 import io.nekohasekai.sagernet.fmt.v2ray.V2RayConfig.WireGuardOutboundConfigurationObject
 import io.nekohasekai.sagernet.fmt.v2ray.VLESSBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.normalizeUTLSFingerprint
+import io.nekohasekai.sagernet.fmt.v2ray.supportedVlessFlow
 import io.nekohasekai.sagernet.fmt.v2ray.getXrayRange
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.app
@@ -342,6 +344,9 @@ fun buildV2RayConfig(
 
         policy = PolicyObject().apply {
             levels = mapOf(
+                "0" to PolicyObject.LevelPolicyObject().apply {
+                    bufferSize = 512
+                },
                 // dns
                 "1" to PolicyObject.LevelPolicyObject().apply {
                     connIdle = 30
@@ -727,6 +732,12 @@ fun buildV2RayConfig(
                                                     "xudp" -> {
                                                         packetEncoding = "xudp"
                                                     }
+
+                                                    else -> {
+                                                        if (bean.flow?.isNotEmpty() == true && bean.flow in supportedVlessFlow && bean.packetEncoding != "none") {
+                                                            packetEncoding = "xudp"
+                                                        }
+                                                    }
                                                 }
                                             })
                                     }
@@ -916,8 +927,11 @@ fun buildV2RayConfig(
                                                     "ws" -> !bean.wsUseBrowserForwarder
                                                     else -> true
                                                 }
-                                                if (canSetFingerprint && bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
+                                                if (canSetFingerprint) {
+                                                    val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                                    if (normalizedFp.isNotEmpty()) {
+                                                        fingerprint = normalizedFp
+                                                    }
                                                 }
                                                 if (bean.echEnabled) {
                                                     ech = TLSObject.ECHObject().apply {
@@ -954,8 +968,8 @@ fun buildV2RayConfig(
                                                     "splithttp" -> !bean.wsUseBrowserForwarder
                                                     else -> true
                                                 }
-                                                if (canSetFingerprint && bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
+                                                if (canSetFingerprint) {
+                                                    fingerprint = normalizeUTLSFingerprint(bean.utlsFingerprint).ifEmpty { "chrome_auto" }
                                                 }
                                                 if (DataStore.realityDisableX25519Mlkem768 || bean.realityDisableX25519Mlkem768 && !forExport) {
                                                     disableX25519MLKEM768 = true
@@ -1723,8 +1737,9 @@ fun buildV2RayConfig(
                                                 if (bean.allowInsecure) {
                                                     allowInsecure = true
                                                 }
-                                                if (bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
+                                                val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                                if (normalizedFp.isNotEmpty()) {
+                                                    fingerprint = normalizedFp
                                                 }
                                                 if (bean.echEnabled) {
                                                     ech = TLSObject.ECHObject().apply {
@@ -1752,9 +1767,7 @@ fun buildV2RayConfig(
                                                 if (bean.realityShortId.isNotEmpty()) {
                                                     shortId = bean.realityShortId
                                                 }
-                                                if (bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
-                                                }
+                                                fingerprint = normalizeUTLSFingerprint(bean.utlsFingerprint).ifEmpty { "chrome_auto" }
                                                 if (DataStore.realityDisableX25519Mlkem768 || bean.realityDisableX25519Mlkem768 && !forExport) {
                                                     disableX25519MLKEM768 = true
                                                 }
@@ -1967,8 +1980,11 @@ fun buildV2RayConfig(
                                         if (bean.allowInsecure) {
                                             allowInsecure = true
                                         }
-                                        if (bean.protocol == "https" && bean.utlsFingerprint.isNotEmpty()) {
-                                            fingerprint = bean.utlsFingerprint
+                                        if (bean.protocol == "https") {
+                                            val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                            if (normalizedFp.isNotEmpty()) {
+                                                fingerprint = normalizedFp
+                                            }
                                         }
                                         if (bean.echEnabled) {
                                             ech = TLSObject.ECHObject().apply {
@@ -2072,8 +2088,11 @@ fun buildV2RayConfig(
                                             if (bean.allowInsecure) {
                                                 allowInsecure = true
                                             }
-                                            if (!bean.http3 && bean.utlsFingerprint.isNotEmpty()) {
-                                                fingerprint = bean.utlsFingerprint
+                                            if (!bean.http3) {
+                                                val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                                if (normalizedFp.isNotEmpty()) {
+                                                    fingerprint = normalizedFp
+                                                }
                                             }
                                             if (bean.echEnabled) {
                                                 ech = TLSObject.ECHObject().apply {
@@ -2972,6 +2991,15 @@ fun buildV2RayConfig(
                 type = "field"
                 inboundTag = listOf(TAG_DNS_IN)
                 outboundTag = TAG_DNS_OUT
+            })
+        }
+
+        if (!forTest && routeMode != RouteMode.DIRECT && proxies.any { it.vlessBean?.flow == "xtls-rprx-vision" }) {
+            routing.rules.add(RoutingObject.RuleObject().apply {
+                type = "field"
+                network = "udp"
+                port = "443"
+                outboundTag = TAG_BLOCK
             })
         }
 

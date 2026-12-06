@@ -161,6 +161,7 @@
             app:summary="@string/sniffing_sum"
             app:title="@string/traffic_sniffing" />
         <SwitchPreference
+            app:defaultValue="true"
             app:icon="@drawable/baseline_construction_24"
             app:key="destinationOverride"
             app:summary="@string/destination_override_summary"
@@ -290,7 +291,7 @@
         app:key="catDns"
         app:title="@string/cag_dns">
         <io.nekohasekai.sagernet.widget.NonBlackEditTextPreference
-            app:defaultValue="tcp://1.1.1.1"
+            app:defaultValue="https://1.1.1.1/dns-query"
             app:icon="@drawable/ic_action_dns"
             app:key="remoteDns"
             app:title="@string/remote_dns"
@@ -352,6 +353,7 @@
             app:summary="@string/dns_routing_message"
             app:title="@string/enable_dns_routing" />
         <SwitchPreference
+            app:defaultValue="true"
             app:icon="@drawable/ic_action_lock"
             app:key="enableFakeDns"
             app:summary="@string/fakedns_message"
