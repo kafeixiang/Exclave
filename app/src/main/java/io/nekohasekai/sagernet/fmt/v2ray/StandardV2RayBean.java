@@ -655,7 +655,9 @@ public abstract class StandardV2RayBean extends AbstractBean {
             bean.packetEncoding = packetEncoding;
         }
         bean.utlsFingerprint = utlsFingerprint;
-        bean.realityDisableX25519Mlkem768 = realityDisableX25519Mlkem768;
+        if (Boolean.TRUE.equals(realityDisableX25519Mlkem768)) {
+            bean.realityDisableX25519Mlkem768 = true;
+        }
         bean.hy2DownMbps = hy2DownMbps;
         bean.hy2UpMbps = hy2UpMbps;
         bean.grpcServiceNameCompat = grpcServiceNameCompat;

@@ -31,6 +31,7 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.runBlocking
 import libexclavecore.Libexclavecore
 import libexclavecore.LocalResolver
+import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.UnknownHostException
 import kotlin.coroutines.suspendCoroutine
@@ -58,11 +59,22 @@ interface LocalResolver : LocalResolver {
             return runBlocking {
                 suspendCoroutine { continuation ->
                     val signal = CancellationSignal()
+                    val type = when {
+                        network.endsWith("4") -> DnsResolver.TYPE_A
+                        network.endsWith("6") -> DnsResolver.TYPE_AAAA
+                        else -> null
+                    }
                     val callback = object : DnsResolver.Callback<Collection<InetAddress>> {
                         override fun onAnswer(answer: Collection<InetAddress>, rcode: Int) {
                             when {
                                 answer.isNotEmpty() -> {
-                                    continuation.tryResume((answer as Collection<InetAddress?>).mapNotNull { it?.hostAddress }
+                                    val addresses = (answer as Collection<InetAddress?>).filterNotNull()
+                                    val ordered = if (type == null) {
+                                        addresses.sortedBy { if (it is Inet4Address) 0 else 1 }
+                                    } else {
+                                        addresses
+                                    }
+                                    continuation.tryResume(ordered.mapNotNull { it.hostAddress }
                                         .joinToString(","))
                                 }
                                 rcode == 0 -> {
@@ -77,11 +89,6 @@ interface LocalResolver : LocalResolver {
                         override fun onError(error: DnsResolver.DnsException) {
                             continuation.tryResumeWithException(error)
                         }
-                    }
-                    val type = when {
-                        network.endsWith("4") -> DnsResolver.TYPE_A
-                        network.endsWith("6") -> DnsResolver.TYPE_AAAA
-                        else -> null
                     }
                     if (type != null) {
                         instance!!.query(
@@ -120,7 +127,10 @@ interface LocalResolver : LocalResolver {
                 network.endsWith("6") -> for (address in answer) {
                     address.hostAddress?.takeIf { Libexclavecore.isIPv6(it) }?.also { filtered.add(it) }
                 }
-                else -> filtered.addAll(answer.mapNotNull { it.hostAddress })
+                else -> filtered.addAll(
+                    answer.sortedBy { if (it is Inet4Address) 0 else 1 }
+                        .mapNotNull { it.hostAddress }
+                )
             }
             if (filtered.isEmpty()) {
                 return ""

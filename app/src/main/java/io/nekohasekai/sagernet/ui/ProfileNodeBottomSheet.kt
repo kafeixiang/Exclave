@@ -532,7 +532,7 @@ class ProfileNodeBottomSheet : BottomSheetDialogFragment {
                 val pingBg = if (isNight) Color.argb(180, 42, 42, 50) else Color.argb(160, 236, 238, 242)
                 binding.itemPingContainer.backgroundTintList = ColorStateList.valueOf(pingBg)
                 when {
-                    proxy.ping > 0 -> {
+                    proxy.status == 1 && proxy.ping > 0 -> {
                         binding.itemPingDot.isVisible = true
                         val dotColor = when {
                             proxy.ping <= 500 -> ContextCompat.getColor(ctx, R.color.cupertino_green)
@@ -543,12 +543,7 @@ class ProfileNodeBottomSheet : BottomSheetDialogFragment {
                         binding.itemPingPill.text = "${proxy.ping} ms"
                         binding.itemPingPill.setTextColor(if (isNight) Color.parseColor("#E0E0E6") else Color.parseColor("#2C2C2E"))
                     }
-                    proxy.status == 0 -> {
-                        binding.itemPingDot.isVisible = false
-                        binding.itemPingPill.text = ctx.getString(R.string.connection_test_testing)
-                        binding.itemPingPill.setTextColor(ContextCompat.getColor(ctx, R.color.material_grey_500))
-                    }
-                    proxy.status < 0 -> {
+                    proxy.status == 2 || proxy.status == 3 || proxy.status < 0 -> {
                         binding.itemPingDot.isVisible = false
                         binding.itemPingPill.text = ctx.getString(R.string.unavailable)
                         binding.itemPingPill.setTextColor(ContextCompat.getColor(ctx, R.color.material_red_500))
