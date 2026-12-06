@@ -1737,8 +1737,9 @@ fun buildV2RayConfig(
                                                 if (bean.allowInsecure) {
                                                     allowInsecure = true
                                                 }
-                                                if (bean.utlsFingerprint.isNotEmpty()) {
-                                                    fingerprint = bean.utlsFingerprint
+                                                val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                                if (normalizedFp.isNotEmpty()) {
+                                                    fingerprint = normalizedFp
                                                 }
                                                 if (bean.echEnabled) {
                                                     ech = TLSObject.ECHObject().apply {
@@ -1979,8 +1980,11 @@ fun buildV2RayConfig(
                                         if (bean.allowInsecure) {
                                             allowInsecure = true
                                         }
-                                        if (bean.protocol == "https" && bean.utlsFingerprint.isNotEmpty()) {
-                                            fingerprint = bean.utlsFingerprint
+                                        if (bean.protocol == "https") {
+                                            val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                            if (normalizedFp.isNotEmpty()) {
+                                                fingerprint = normalizedFp
+                                            }
                                         }
                                         if (bean.echEnabled) {
                                             ech = TLSObject.ECHObject().apply {
@@ -2084,8 +2088,11 @@ fun buildV2RayConfig(
                                             if (bean.allowInsecure) {
                                                 allowInsecure = true
                                             }
-                                            if (!bean.http3 && bean.utlsFingerprint.isNotEmpty()) {
-                                                fingerprint = bean.utlsFingerprint
+                                            if (!bean.http3) {
+                                                val normalizedFp = normalizeUTLSFingerprint(bean.utlsFingerprint)
+                                                if (normalizedFp.isNotEmpty()) {
+                                                    fingerprint = normalizedFp
+                                                }
                                             }
                                             if (bean.echEnabled) {
                                                 ech = TLSObject.ECHObject().apply {
