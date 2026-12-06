@@ -138,8 +138,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
     }
-        }
-    }
 
     val updateSelectedCallback = object : ViewPager2.OnPageChangeCallback() {
         override fun onPageScrolled(
@@ -544,7 +542,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             R.id.action_new_http3 -> {
                 startActivity(Intent(requireActivity(), Http3SettingsActivity::class.java))
             }
-            R.id.action_new_matsuri -> {
+            R.id.action_matsuri_plugin_settings -> {
                 val context = requireContext()
                 val protocols = MatsuriPluginManager.getProtocols()
                 if (protocols.isEmpty()) {

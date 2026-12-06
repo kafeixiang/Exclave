@@ -351,7 +351,7 @@ object OpenOnlineConfigUpdater : GroupUpdater() {
         if (bean.security == "reality") {
             bean.realityPublicKey = profile.getString("realityPublicKey") ?: ""
             bean.realityShortId = profile.getString("realityShortId") ?: ""
-            bean.realityFingerprint = profile.getString("realityFingerprint") ?: "chrome"
+            bean.utlsFingerprint = profile.getString("realityFingerprint") ?: "chrome_auto"
         }
     }
 
