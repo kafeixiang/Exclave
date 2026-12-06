@@ -11,10 +11,22 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import io.nekohasekai.sagernet.databinding.ItemAddDashboardCardRowBinding
 import io.nekohasekai.sagernet.databinding.LayoutAddDashboardCardSheetBinding
 
-class AddDashboardCardBottomSheet(
-    private val hiddenTypes: List<DashboardFragment.ItemType>,
-    private val onCardAdded: (DashboardFragment.ItemType) -> Unit,
-) : BottomSheetDialogFragment() {
+class AddDashboardCardBottomSheet : BottomSheetDialogFragment {
+
+    private var hiddenTypes: List<DashboardFragment.ItemType> = emptyList()
+    private var onCardAdded: (DashboardFragment.ItemType) -> Unit = {}
+    private var hasInitializedState: Boolean = false
+
+    constructor() : super()
+
+    constructor(
+        hiddenTypes: List<DashboardFragment.ItemType>,
+        onCardAdded: (DashboardFragment.ItemType) -> Unit,
+    ) : super() {
+        this.hiddenTypes = hiddenTypes
+        this.onCardAdded = onCardAdded
+        this.hasInitializedState = true
+    }
 
     private var _binding: LayoutAddDashboardCardSheetBinding? = null
     private val binding get() = _binding!!
@@ -30,6 +42,10 @@ class AddDashboardCardBottomSheet(
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        if (!hasInitializedState) {
+            dismissAllowingStateLoss()
+            return
+        }
 
         binding.emptyText.isVisible = hiddenTypes.isEmpty()
         binding.addCardsRecycler.isVisible = hiddenTypes.isNotEmpty()
