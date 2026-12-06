@@ -963,15 +963,18 @@ public class V2RayConfig {
 
     public static class TUICOutboundConfigurationObject implements OutboundConfigurationObject {
 
+        public Integer version;
         public String address;
         public Integer port;
         public String uuid;
         public String password;
+        public String token;
         public String congestionControl;
         public String udpRelayMode;
         public Integer heartbeat;
         public Boolean zeroRTTHandshake;
         public Boolean udpOverStream;
+        public Integer mtu;
 
     }
 
