@@ -325,7 +325,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>(R.layout.layout
         fun bind(proxyEntity: ProxyEntity) {
 
             profileName.text = proxyEntity.displayName()
-            profileType.text = proxyEntity.displayType()
+            profileType.text = proxyEntity.displayDetailedType()
 
             var rx = proxyEntity.rx
             var tx = proxyEntity.tx

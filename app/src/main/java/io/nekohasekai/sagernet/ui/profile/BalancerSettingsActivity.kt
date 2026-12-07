@@ -402,7 +402,7 @@ class BalancerSettingsActivity : ProfileSettingsActivity<BalancerBean>(R.layout.
         fun bind(proxyEntity: ProxyEntity) {
 
             profileName.text = proxyEntity.displayName()
-            profileType.text = proxyEntity.displayType()
+            profileType.text = proxyEntity.displayDetailedType()
 
             var rx = proxyEntity.rx
             var tx = proxyEntity.tx

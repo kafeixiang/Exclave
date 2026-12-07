@@ -375,7 +375,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 DashboardDbSnapshot(
                     profileId = profileId,
                     profileName = profile?.displayName(),
-                    profileType = profile?.displayType() ?: "",
+                    profileType = profile?.displayDetailedType() ?: "",
                     profileStatus = profile?.status ?: 0,
                     profilePing = profile?.ping ?: 0,
                     groupName = group?.displayName() ?: "",

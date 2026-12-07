@@ -73,6 +73,7 @@ import io.nekohasekai.sagernet.fmt.tuic.buildTuicConfig
 import io.nekohasekai.sagernet.fmt.tuic.toUri
 import io.nekohasekai.sagernet.fmt.tuic5.Tuic5Bean
 import io.nekohasekai.sagernet.fmt.tuic5.toUri
+import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VLESSBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import io.nekohasekai.sagernet.fmt.v2ray.toUri
@@ -277,6 +278,85 @@ data class ProxyEntity(
         TYPE_BALANCER -> balancerName
         TYPE_MATSURI -> matsuriBean!!.displayType()
         else -> "Invalid"
+    }
+
+    /**
+     * Concise, mainstream-aligned protocol summary for UI cards (at most 2-3 segments, e.g.
+     * "VLESS/WS/TLS", "VLESS/TCP/REALITY", "Shadowsocks 2022", "Hysteria 2/Obfs", "mieru/UDP"),
+     * avoiding noisy cipher/congestion/XUDP suffixes while keeping [displayType] unchanged for deduplication.
+     */
+    fun displayDetailedType(): String = when (type) {
+        TYPE_VLESS -> formatV2RayDetailedType("VLESS", vlessBean!!)
+        TYPE_VMESS -> formatV2RayDetailedType("VMess", vmessBean!!)
+        TYPE_TROJAN -> formatV2RayDetailedType("Trojan", trojanBean!!)
+        TYPE_SS -> {
+            val bean = ssBean!!
+            val pluginName = bean.plugin?.takeIf { it.isNotBlank() }?.substringBefore(';')?.let {
+                when (it) {
+                    "obfs-local" -> "Obfs"
+                    "v2ray-plugin" -> "V2Ray"
+                    "shadow-tls" -> "ShadowTLS"
+                    else -> it
+                }
+            }
+            if (pluginName != null) "${bean.protocolName()}/$pluginName" else bean.protocolName()
+        }
+        TYPE_HYSTERIA2 -> {
+            val bean = hysteria2Bean!!
+            if (!bean.obfsPassword.isNullOrEmpty()) "Hysteria 2/Obfs" else "Hysteria 2"
+        }
+        TYPE_MIERU -> {
+            val proto = if (mieruBean!!.protocol == MieruBean.PROTOCOL_UDP) "UDP" else "TCP"
+            "mieru/$proto"
+        }
+        TYPE_NAIVE -> {
+            val proto = naiveBean!!.proto?.takeIf { it.isNotBlank() }?.uppercase() ?: "HTTPS"
+            "NaïveProxy/$proto"
+        }
+        TYPE_TRUSTTUNNEL -> {
+            val proto = trustTunnelBean!!.protocol?.takeIf { it.isNotBlank() }?.uppercase()
+            if (proto != null) "TrustTunnel/$proto" else "TrustTunnel"
+        }
+        TYPE_ANYTLS -> {
+            if (anytlsBean!!.security?.lowercase() == "reality") "AnyTLS/REALITY" else "AnyTLS"
+        }
+        TYPE_SNELL -> {
+            val bean = snellBean!!
+            val obfs = bean.obfsMode?.takeIf { it.isNotBlank() && it != "off" }?.uppercase()
+            if (obfs != null) "${bean.protocolName()}/$obfs" else bean.protocolName()
+        }
+        TYPE_CHAIN -> {
+            val count = chainBean?.proxies?.size ?: 0
+            if (count > 0) "$chainName ($count)" else chainName
+        }
+        else -> displayType()
+    }
+
+    private fun formatV2RayDetailedType(protocol: String, bean: StandardV2RayBean): String {
+        val parts = mutableListOf(protocol)
+
+        val transport = when (bean.type?.lowercase()) {
+            "ws" -> "WS"
+            "grpc" -> "gRPC"
+            "http", "h2" -> "H2"
+            "kcp", "mkcp" -> "mKCP"
+            "quic" -> "QUIC"
+            "splithttp", "xhttp" -> "XHTTP"
+            "httpupgrade" -> "HTTPUpgrade"
+            "meek" -> "Meek"
+            "hysteria2" -> "HY2"
+            "mekya" -> "Mekya"
+            "tcp", "", null -> if (bean.headerType == "http") "TCP(HTTP)" else "TCP"
+            else -> bean.type.uppercase()
+        }
+        parts.add(transport)
+
+        when (bean.security?.lowercase()) {
+            "tls" -> parts.add("TLS")
+            "reality" -> parts.add("REALITY")
+        }
+
+        return parts.joinToString("/")
     }
 
     fun displayName() = requireBean().displayName()
