@@ -351,9 +351,10 @@ object Theme {
         context: Context,
         accentOverride: Int = 0,
         intensityOverride: Int = -1,
-        referenceWidthPx: Int = 0
+        referenceWidthPx: Int = 0,
+        nightModeOverride: Boolean? = null
     ): Drawable {
-        if (usingNightMode()) return ColorDrawable(Color.BLACK)
+        if (nightModeOverride ?: usingNightMode()) return ColorDrawable(Color.BLACK)
         val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
         val intensity = (if (intensityOverride >= 0) intensityOverride else DataStore.backdropGlowIntensity).coerceIn(0, 100)
         val k = intensity / 100f
