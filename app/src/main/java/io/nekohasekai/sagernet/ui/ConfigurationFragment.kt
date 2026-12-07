@@ -1102,7 +1102,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             fun bind(profile: ProxyEntity) {
                 binding.profileName.text = profile.displayName()
-                binding.profileType.text = profile.displayType()
+                binding.profileType.text = profile.displayDetailedType()
 
                 when (profile.status) {
                     -1 -> {
@@ -1829,6 +1829,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 configurationIdList.addAll(configurationList.filter {
                     it.value.displayName().lowercase().contains(lower) ||
                             it.value.displayType().lowercase().contains(lower) ||
+                            it.value.displayDetailedType().lowercase().contains(lower) ||
                             it.value.displayAddress().lowercase().contains(lower)
                 }.keys)
                 notifyDataSetChanged()
@@ -2290,7 +2291,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
                 profileName.text = proxyEntity.displayName()
-                profileType.text = proxyEntity.displayType()
+                profileType.text = proxyEntity.displayDetailedType()
 
                 var rx = proxyEntity.rx
                 var tx = proxyEntity.tx
