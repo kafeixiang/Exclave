@@ -195,68 +195,84 @@ class ProfileNodeBottomSheet : BottomSheetDialogFragment {
         }
 
         if (isCupertino) {
-            // Cupertino Gaussian Blur & Ambient Accent Glow Background
+            val isWallpaper = Theme.isWallpaperTheme()
             b.sheetBackgroundContainer.isVisible = true
 
-            // Translucent base window tint behind mesh (allows background blur to diffuse through)
-            val windowBgColor = if (isNight) {
-                if (isPureBlack && !Theme.isWallpaperTheme()) Color.argb(220, 8, 8, 10) else Color.argb(185, 20, 20, 26)
-            } else {
-                Color.argb(190, 246, 247, 251)
-            }
-            b.sheetBackgroundContainer.setBackgroundColor(windowBgColor)
+            if (isWallpaper) {
+                val windowBgColor = if (isNight) {
+                    if (isPureBlack) Color.argb(220, 8, 8, 10) else Color.argb(185, 20, 20, 26)
+                } else {
+                    Color.argb(190, 246, 247, 251)
+                }
+                b.sheetBackgroundContainer.setBackgroundColor(windowBgColor)
 
-            // Mesh / Wallpaper layer with Gaussian blur
-            if (Theme.isWallpaperTheme()) {
                 val wallpaper = WallpaperManager.loadWallpaperDrawable(context, DataStore.currentWallpaperPath)
                 b.sheetBgMesh.isVisible = true
-                b.sheetBgMesh.setImageDrawable(wallpaper ?: ContextCompat.getDrawable(context, R.drawable.bg_mesh_gradient))
+                b.sheetBgMesh.setImageDrawable(wallpaper ?: Theme.createCupertinoBackdropDrawable(context))
                 b.sheetBgMesh.alpha = if (isNight) 0.70f else 0.88f
-            } else if (isPureBlack) {
-                b.sheetBgMesh.isVisible = false
-                b.sheetBgMesh.setImageDrawable(null)
-            } else {
-                b.sheetBgMesh.isVisible = true
-                b.sheetBgMesh.setImageResource(R.drawable.bg_mesh_gradient)
-                b.sheetBgMesh.alpha = if (isNight) 0.65f else 0.80f
-            }
-            val blurRadius = if (Theme.isWallpaperTheme()) {
-                DataStore.wallpaperBlurRadius.toFloat().coerceIn(30f, 80f)
-            } else {
-                45f
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                b.sheetBgMesh.setRenderEffect(
-                    if (b.sheetBgMesh.isVisible) RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP) else null
-                )
-            }
 
-            // Ambient Theme Glow layer with accent color tint
-            if (isPureBlack && !Theme.isWallpaperTheme()) {
-                b.sheetAmbientGlow.isVisible = false
-            } else {
-                b.sheetAmbientGlow.isVisible = true
-                b.sheetAmbientGlow.backgroundTintList = ColorStateList.valueOf(accent)
-                b.sheetAmbientGlow.alpha = if (isNight) 0.32f else 0.42f
+                val blurRadius = DataStore.wallpaperBlurRadius.toFloat().coerceIn(30f, 80f)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    b.sheetAmbientGlow.setRenderEffect(
-                        RenderEffect.createBlurEffect(60f, 60f, Shader.TileMode.DECAL)
+                    b.sheetBgMesh.setRenderEffect(
+                        RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
                     )
                 }
-            }
 
-            // Translucent Frosted Glass Tint
-            val baseTint = if (isNight) {
-                if (isPureBlack && !Theme.isWallpaperTheme()) Color.argb(180, 10, 10, 12) else Color.argb(150, 18, 18, 24)
+                b.sheetAmbientGlow.isVisible = !isNight
+                if (!isNight) {
+                    b.sheetAmbientGlow.backgroundTintList = ColorStateList.valueOf(accent)
+                    b.sheetAmbientGlow.alpha = 0.14f
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        b.sheetAmbientGlow.setRenderEffect(
+                            RenderEffect.createBlurEffect(60f, 60f, Shader.TileMode.DECAL)
+                        )
+                    }
+                }
+
+                val baseTint = if (isNight) Color.argb(150, 18, 18, 24) else Color.argb(115, 245, 246, 250)
+                val accentHint = ColorUtils.setAlphaComponent(accent, if (isNight) 20 else 12)
+                b.sheetFrostedTint.isVisible = true
+                b.sheetFrostedTint.setBackgroundColor(ColorUtils.compositeColors(accentHint, baseTint))
+            } else if (isNight) {
+                // Pure OLED black bottom sheet in Cupertino night mode (FlClash style)
+                b.sheetBackgroundContainer.setBackgroundColor(Color.BLACK)
+                b.sheetBgMesh.isVisible = false
+                b.sheetBgMesh.setImageDrawable(null)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    b.sheetBgMesh.setRenderEffect(null)
+                }
+                b.sheetAmbientGlow.isVisible = false
+                b.sheetFrostedTint.isVisible = false
             } else {
-                Color.argb(115, 245, 246, 250)
+                // Soft pastel Gaussian-blurred backdrop preserving original Liquid Glass logic
+                b.sheetBackgroundContainer.setBackgroundColor(Color.argb(190, 246, 247, 251))
+                b.sheetBgMesh.isVisible = true
+                b.sheetBgMesh.setImageDrawable(Theme.createCupertinoBackdropDrawable(context))
+                b.sheetBgMesh.alpha = 0.85f
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    b.sheetBgMesh.setRenderEffect(
+                        RenderEffect.createBlurEffect(45f, 45f, Shader.TileMode.CLAMP)
+                    )
+                }
+                val glowIntensity = DataStore.backdropGlowIntensity.coerceIn(0, 100)
+                val morandiGlow = Theme.getMorandiGlowColor(context)
+                b.sheetAmbientGlow.isVisible = glowIntensity > 0
+                if (glowIntensity > 0) {
+                    b.sheetAmbientGlow.backgroundTintList = ColorStateList.valueOf(morandiGlow)
+                    b.sheetAmbientGlow.alpha = 0.06f + (glowIntensity / 100f) * 0.16f
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        b.sheetAmbientGlow.setRenderEffect(
+                            RenderEffect.createBlurEffect(60f, 60f, Shader.TileMode.DECAL)
+                        )
+                    }
+                }
+                val baseTint = Color.argb(100, 245, 246, 250)
+                val accentHint = ColorUtils.setAlphaComponent(morandiGlow, (16 * (glowIntensity / 100f)).toInt())
+                b.sheetFrostedTint.isVisible = true
+                b.sheetFrostedTint.setBackgroundColor(ColorUtils.compositeColors(accentHint, baseTint))
             }
-            val accentHint = ColorUtils.setAlphaComponent(accent, if (isNight) 30 else 24)
-            val finalFrostedColor = ColorUtils.compositeColors(accentHint, baseTint)
-            b.sheetFrostedTint.isVisible = true
-            b.sheetFrostedTint.setBackgroundColor(finalFrostedColor)
 
-            // Specular border on top edge
+            // Specular white highlight rim on top edge
             val rimStrokeColor = if (isNight) Color.argb(55, 255, 255, 255) else Color.argb(110, 255, 255, 255)
             b.root.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE

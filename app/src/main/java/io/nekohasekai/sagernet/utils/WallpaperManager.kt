@@ -182,7 +182,7 @@ object WallpaperManager {
     fun loadWallpaperDrawable(context: Context, path: String): Drawable? {
         val effectivePath = if (path.isEmpty()) PRESET_MESH else path
         return when (effectivePath) {
-            PRESET_MESH -> ContextCompat.getDrawable(context, R.drawable.bg_mesh_gradient)
+            PRESET_MESH -> Theme.createCupertinoBackdropDrawable(context)
             PRESET_AURORA -> ContextCompat.getDrawable(context, R.drawable.bg_wallpaper_aurora)
             PRESET_SUNSET -> ContextCompat.getDrawable(context, R.drawable.bg_wallpaper_sunset)
             PRESET_NEBULA -> ContextCompat.getDrawable(context, R.drawable.bg_wallpaper_dark_nebula)
@@ -211,7 +211,7 @@ object WallpaperManager {
                         null
                     }
                 } else {
-                    ContextCompat.getDrawable(context, R.drawable.bg_mesh_gradient)
+                    Theme.createCupertinoBackdropDrawable(context)
                 }
             }
         }
@@ -219,6 +219,9 @@ object WallpaperManager {
 
     fun getThumbnail(context: Context, item: WallpaperItem, targetWidthPx: Int = 180, targetHeightPx: Int = 240): Drawable? {
         if (item.isPreset) {
+            if (item.path == PRESET_MESH) {
+                return Theme.createCupertinoBackdropDrawable(context, referenceWidthPx = targetWidthPx)
+            }
             return ContextCompat.getDrawable(context, item.drawableRes)
         }
         val file = File(item.path)
@@ -256,7 +259,7 @@ object WallpaperManager {
     ) {
         val isNight = Theme.usingNightMode()
         val isWallpaper = Theme.isWallpaperTheme()
-        val isPureBlack = isNight && DataStore.amoledPureBlack
+        val isPureBlack = isNight && (showMeshWhenDefault || DataStore.amoledPureBlack)
         val blurRadius = DataStore.wallpaperBlurRadius.toFloat().coerceIn(0f, 80f)
 
         if (isPureBlack && !isWallpaper) {
@@ -285,8 +288,8 @@ object WallpaperManager {
 
         if (showMeshWhenDefault) {
             bgImage.isVisible = true
-            bgImage.setImageResource(R.drawable.bg_mesh_gradient)
-            bgImage.alpha = if (isNight) 0.70f else 0.88f
+            bgImage.setImageDrawable(Theme.createCupertinoBackdropDrawable(container.context))
+            bgImage.alpha = 0.96f
             configureAmbientGlow(ambientGlow, isNight, container.context)
             container.setBackgroundResource(R.color.cupertino_window_bg)
             applyBlurEffect(bgImage, blurRadius)
@@ -301,17 +304,19 @@ object WallpaperManager {
 
     private fun configureAmbientGlow(ambientGlow: View?, isNight: Boolean, context: Context) {
         if (ambientGlow == null) return
-        if (isNight) {
+        val intensity = DataStore.backdropGlowIntensity.coerceIn(0, 100)
+        if (isNight || intensity == 0) {
             ambientGlow.alpha = 0f
             ambientGlow.visibility = View.GONE
             return
         }
-        ambientGlow.backgroundTintList = ColorStateList.valueOf(Theme.getAccentColor(context))
-        ambientGlow.alpha = 0.1f
+        val k = intensity / 100f
+        ambientGlow.backgroundTintList = ColorStateList.valueOf(Theme.getMorandiGlowColor(context))
+        ambientGlow.alpha = 0.05f + k * 0.14f
         ambientGlow.visibility = View.VISIBLE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             ambientGlow.setRenderEffect(
-                RenderEffect.createBlurEffect(40f, 40f, Shader.TileMode.DECAL)
+                RenderEffect.createBlurEffect(55f, 55f, Shader.TileMode.DECAL)
             )
         }
     }
