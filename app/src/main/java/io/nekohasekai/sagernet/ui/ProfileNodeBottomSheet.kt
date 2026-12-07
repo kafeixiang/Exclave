@@ -503,7 +503,7 @@ class ProfileNodeBottomSheet : BottomSheetDialogFragment {
                 binding.itemTitle.text = proxy.displayName()
 
                 // 4. Protocol Type Pill (Restrained Apple-style micro-capsule)
-                binding.itemTypePill.text = proxy.displayType()
+                binding.itemTypePill.text = proxy.displayDetailedType()
                 val pillBg = if (isNight) Color.argb(180, 50, 50, 58) else Color.argb(160, 230, 232, 238)
                 val pillText = if (isNight) Color.parseColor("#E0E0E6") else Color.parseColor("#3C3C43")
                 binding.itemTypePill.backgroundTintList = ColorStateList.valueOf(pillBg)
