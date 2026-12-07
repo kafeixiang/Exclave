@@ -32,6 +32,7 @@
     <string name="theme_liquid_glass_standard">Standard</string>
     <string name="theme_liquid_glass_ultra">Ultra Glass</string>
     <string name="theme_background_blur">Background Blur</string>
+    <string name="theme_backdrop_glow_intensity">Backdrop Aura Intensity</string>
     <string name="theme_card_opacity">Card Glass Opacity</string>
     <string name="theme_live_preview">Live Theme Preview</string>
     <string name="theme_custom_colors">Custom Accent Colors</string>

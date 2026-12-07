@@ -95,7 +95,9 @@ abstract class ThemedActivity : AppCompatActivity {
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
             window.attributes = window.attributes.apply { blurBehindRadius = 60 }
         }
-        if (Theme.usingNightMode() && DataStore.amoledPureBlack && !Theme.isWallpaperTheme()) {
+        if (Theme.isCupertino() && !Theme.isWallpaperTheme()) {
+            window.setBackgroundDrawable(ColorDrawable(Theme.getCupertinoSurfaceColor(this)))
+        } else if (Theme.usingNightMode() && DataStore.amoledPureBlack && !Theme.isWallpaperTheme()) {
             window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
         } else if (Theme.isCupertino()) {
             window.setBackgroundDrawableResource(R.color.cupertino_window_bg)
@@ -184,6 +186,7 @@ abstract class ThemedActivity : AppCompatActivity {
             Theme.isCupertino(),
             DataStore.currentWallpaperPath,
             DataStore.wallpaperBlurRadius,
+            DataStore.backdropGlowIntensity,
             Theme.getAccentColor(this),
             themeResId,
         ).joinToString("|")

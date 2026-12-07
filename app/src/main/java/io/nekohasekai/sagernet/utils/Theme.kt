@@ -22,6 +22,10 @@ package io.nekohasekai.sagernet.utils
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.graphics.ColorUtils
@@ -307,6 +311,127 @@ object Theme {
                 DataStore.customColorEnabled = false
             }
         }
+    }
+
+    /**
+     * Cupertino base window surface color:
+     * - Night mode: pure OLED black (#000000)
+     * - Light mode: soft neutral-tinted base so translucent glass cards & white specular rims stand out cleanly
+     */
+    fun getCupertinoSurfaceColor(context: Context, accentOverride: Int = 0): Int {
+        if (usingNightMode()) return Color.BLACK
+        val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
+        return ColorUtils.blendARGB(Color.rgb(242, 242, 247), accent, 0.06f)
+    }
+
+    /**
+     * Computes Option D (琉璃双色韵) calibrated primary halo color for [accent], balancing vibrant
+     * glass luminance with controlled saturation so bright themes glow cleanly without glare.
+     */
+    fun getMorandiGlowColor(context: Context, accentOverride: Int = 0, intensityOverride: Int = -1): Int {
+        val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
+        val intensity = (if (intensityOverride >= 0) intensityOverride else DataStore.backdropGlowIntensity).coerceIn(0, 100)
+        val k = intensity / 100f
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(accent, hsl)
+        val origS = hsl[1]
+        val ms = if (origS < 0.08f) origS else (origS * 0.64f).coerceIn(0.42f, 0.52f + k * 0.12f)
+        val ml = (0.72f - k * 0.10f).coerceIn(0.58f, 0.76f)
+        return ColorUtils.HSLToColor(floatArrayOf(hsl[0], ms, ml))
+    }
+
+    /**
+     * Option D (琉璃双色韵 / Dual-Tone Glass Halo) Cupertino backdrop (paired with Gaussian blur):
+     * - Night mode: pure black (#000000)
+     * - Light mode: airy bright canvas with a primary top-left orb, a +48° dual-tone companion orb
+     *   at mid-right, and a -38° subtle counter-reflection orb at lower-left, controlled by
+     *   [DataStore.backdropGlowIntensity] (default 65%).
+     */
+    fun createCupertinoBackdropDrawable(
+        context: Context,
+        accentOverride: Int = 0,
+        intensityOverride: Int = -1,
+        referenceWidthPx: Int = 0
+    ): Drawable {
+        if (usingNightMode()) return ColorDrawable(Color.BLACK)
+        val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
+        val intensity = (if (intensityOverride >= 0) intensityOverride else DataStore.backdropGlowIntensity).coerceIn(0, 100)
+        val k = intensity / 100f
+
+        if (intensity == 0) {
+            return ColorDrawable(ColorUtils.blendARGB(Color.rgb(247, 248, 252), accent, 0.03f))
+        }
+
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(accent, hsl)
+        val origS = hsl[1]
+        val h1 = hsl[0]
+        val h2 = (h1 + 48f) % 360f
+        val h3 = (h1 + 322f) % 360f
+
+        val ms = if (origS < 0.08f) origS else (origS * 0.64f).coerceIn(0.42f, 0.52f + k * 0.12f)
+        val ml = (0.72f - k * 0.10f).coerceIn(0.58f, 0.76f)
+
+        val refW = (if (referenceWidthPx > 0) referenceWidthPx else context.resources.displayMetrics.widthPixels)
+            .toFloat().coerceAtLeast(180f)
+
+        // 1. Clean airy dual-tone tinted canvas
+        val baseStart = ColorUtils.HSLToColor(floatArrayOf(h1, (ms * 0.32f).coerceIn(0f, 1f), (0.96f - k * 0.02f).coerceIn(0.90f, 0.98f)))
+        val baseMid = Color.rgb(247, 248, 252)
+        val baseEnd = ColorUtils.HSLToColor(floatArrayOf(h2, (ms * 0.35f).coerceIn(0f, 1f), (0.94f - k * 0.02f).coerceIn(0.88f, 0.97f)))
+        val baseLayer = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(baseStart, baseMid, baseEnd)
+        )
+
+        // 2. Top-left primary glass halo orb
+        val a1 = (0.50f + k * 0.44f).coerceIn(0f, 1f)
+        val orb1Core = ColorUtils.setAlphaComponent(
+            ColorUtils.HSLToColor(floatArrayOf(h1, ms, ml)),
+            (255 * a1).toInt().coerceIn(0, 255)
+        )
+        val orb1Mid = ColorUtils.setAlphaComponent(
+            ColorUtils.HSLToColor(floatArrayOf(h1, (ms * 0.88f).coerceIn(0f, 1f), (ml + 0.07f).coerceAtMost(0.92f))),
+            (255 * a1 * 0.48f).toInt().coerceIn(0, 255)
+        )
+        val orb1Layer = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(0.14f, 0.16f)
+            gradientRadius = refW * 0.84f
+            colors = intArrayOf(orb1Core, orb1Mid, Color.TRANSPARENT)
+        }
+
+        // 3. Mid-right +48 deg dual-tone companion halo orb
+        val a2 = (0.46f + k * 0.44f).coerceIn(0f, 1f)
+        val orb2Core = ColorUtils.setAlphaComponent(
+            ColorUtils.HSLToColor(floatArrayOf(h2, (ms * 0.90f).coerceIn(0f, 1f), (ml + 0.02f).coerceAtMost(0.90f))),
+            (255 * a2).toInt().coerceIn(0, 255)
+        )
+        val orb2Mid = ColorUtils.setAlphaComponent(
+            ColorUtils.HSLToColor(floatArrayOf(h2, (ms * 0.82f).coerceIn(0f, 1f), (ml + 0.08f).coerceAtMost(0.94f))),
+            (255 * a2 * 0.45f).toInt().coerceIn(0, 255)
+        )
+        val orb2Layer = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(0.88f, 0.52f)
+            gradientRadius = refW * 0.90f
+            colors = intArrayOf(orb2Core, orb2Mid, Color.TRANSPARENT)
+        }
+
+        // 4. Lower-left -38 deg counter-reflection orb
+        val a3 = (0.36f + k * 0.38f).coerceIn(0f, 1f)
+        val orb3Core = ColorUtils.setAlphaComponent(
+            ColorUtils.HSLToColor(floatArrayOf(h3, (ms * 0.82f).coerceIn(0f, 1f), (ml + 0.04f).coerceAtMost(0.92f))),
+            (255 * a3).toInt().coerceIn(0, 255)
+        )
+        val orb3Layer = GradientDrawable().apply {
+            gradientType = GradientDrawable.RADIAL_GRADIENT
+            setGradientCenter(0.24f, 0.88f)
+            gradientRadius = refW * 0.78f
+            colors = intArrayOf(orb3Core, Color.TRANSPARENT)
+        }
+
+        return LayerDrawable(arrayOf(baseLayer, orb1Layer, orb2Layer, orb3Layer))
     }
 
     fun getCardBackgroundColor(context: Context, isSelected: Boolean = false): Int {

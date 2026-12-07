@@ -250,29 +250,44 @@ internal class ThemeCenterDialog(
 
     private fun refreshLivePreview() {
         val isNight = Theme.usingNightMode()
-        val isPureBlack = isNight && DataStore.amoledPureBlack
-        val curAccent = Theme.getAccentColor(context)
+        val isWallpaper = Theme.isWallpaperTheme() && DataStore.currentWallpaperPath.isNotEmpty()
         val isCurrentCupertino = DataStore.customColorEnabled || Theme.isCupertino(currentSelectedTheme)
+        val isPureBlack = isNight && (isCurrentCupertino || DataStore.amoledPureBlack)
+        val curAccent = when {
+            DataStore.customColorEnabled && DataStore.customColor != 0 -> DataStore.customColor
+            Theme.isCupertino(currentSelectedTheme) -> {
+                val colors = context.resources.getIntArray(R.array.cupertino_colors)
+                val idx = currentSelectedTheme - Theme.CUPERTINO_PINK
+                if (idx in colors.indices) colors[idx] else Theme.getAccentColor(context)
+            }
+            else -> Theme.getAccentColor(context)
+        }
 
-        if (isPureBlack && !Theme.isWallpaperTheme()) {
+        if (isPureBlack && !isWallpaper) {
             previewBgImage.setImageDrawable(null)
             previewBgImage.setBackgroundColor(Color.BLACK)
             previewScrim.setBackgroundColor(Color.TRANSPARENT)
-        } else if (Theme.isWallpaperTheme() && DataStore.currentWallpaperPath.isNotEmpty()) {
+        } else if (isWallpaper) {
             val drawable = WallpaperManager.loadWallpaperDrawable(context, DataStore.currentWallpaperPath)
-            if (drawable != null) {
-                previewBgImage.setImageDrawable(drawable)
-            } else {
-                previewBgImage.setImageResource(R.drawable.bg_mesh_gradient)
-            }
+            previewBgImage.setBackgroundColor(Color.TRANSPARENT)
+            previewBgImage.setImageDrawable(drawable ?: Theme.createCupertinoBackdropDrawable(context, curAccent))
             previewScrim.setBackgroundColor(if (isNight) Color.parseColor("#40000000") else Color.parseColor("#20FFFFFF"))
+        } else if (isCurrentCupertino) {
+            previewBgImage.setBackgroundColor(Theme.getCupertinoSurfaceColor(context, curAccent))
+            previewBgImage.setImageDrawable(Theme.createCupertinoBackdropDrawable(context, curAccent))
+            previewScrim.setBackgroundColor(Color.TRANSPARENT)
         } else {
-            previewBgImage.setImageResource(R.drawable.bg_mesh_gradient)
-            previewScrim.setBackgroundColor(if (isNight) Color.parseColor("#50000000") else Color.parseColor("#20FFFFFF"))
+            previewBgImage.setImageDrawable(null)
+            previewBgImage.setBackgroundColor(Theme.getClassicListBackgroundColor())
+            previewScrim.setBackgroundColor(Color.TRANSPARENT)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val blur = DataStore.wallpaperBlurRadius.toFloat().coerceIn(0f, 60f)
+            val blur = if (isWallpaper || (isCurrentCupertino && !isNight)) {
+                DataStore.wallpaperBlurRadius.toFloat().coerceIn(0f, 60f)
+            } else {
+                0f
+            }
             previewBgImage.setRenderEffect(
                 if (blur > 0f) RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.CLAMP) else null
             )
@@ -902,6 +917,22 @@ internal class ThemeCenterDialog(
             formatValue = { "$it dp" },
             onChanged = { progress ->
                 DataStore.wallpaperBlurRadius = progress
+                refreshLivePreview()
+                (context as? MainActivity)?.updateWallpaperBackground()
+            }
+        )
+
+        // Backdrop Aura Intensity Slider (controls Morandi soft glow density)
+        addLabeledSlider(
+            parent = glassWallpaperLayout,
+            label = "✨ " + context.getString(R.string.theme_backdrop_glow_intensity),
+            accent = curAccent,
+            maxVal = 100,
+            initialVal = DataStore.backdropGlowIntensity.coerceIn(0, 100),
+            topMarginDp = 2,
+            formatValue = { "$it%" },
+            onChanged = { progress ->
+                DataStore.backdropGlowIntensity = progress
                 refreshLivePreview()
                 (context as? MainActivity)?.updateWallpaperBackground()
             }
