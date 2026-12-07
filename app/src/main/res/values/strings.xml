@@ -54,6 +54,17 @@
     <string name="theme_wallpaper_desc">Multi-level blur and liquid glass opacity (Cupertino exclusive)</string>
     <string name="theme_cupertino_presets">Cupertino Presets</string>
     <string name="theme_material_presets">Material Presets</string>
+    <string name="theme_tab_color">Colors</string>
+    <string name="theme_tab_texture">Texture</string>
+    <string name="theme_tab_wallpaper">Wallpaper</string>
+    <string name="theme_style_label">Style</string>
+    <string name="theme_style_cupertino">Cupertino</string>
+    <string name="theme_style_classic">Classic</string>
+    <string name="theme_apply_button">Apply Theme</string>
+    <string name="theme_reset_texture">Reset Defaults</string>
+    <string name="theme_classic_texture_hint">Switch to Cupertino style to enable Liquid Glass &amp; aura tuning</string>
+    <string name="theme_preview_running">Running</string>
+    <string name="theme_preview_node">Tokyo Express 01</string>
     <string name="run_in_background">Run in Background</string>
     <string name="url_test_running_background">URL testing running in background, check notification for progress</string>
     <string name="url_test_cancelled">URL testing cancelled</string>

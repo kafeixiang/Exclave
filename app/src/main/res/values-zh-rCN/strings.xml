@@ -51,6 +51,17 @@
     <string name="theme_wallpaper_desc">支持多级壁纸模糊与液态玻璃通透度调节（Cupertino 专享）</string>
     <string name="theme_cupertino_presets">Cupertino 预设色彩</string>
     <string name="theme_material_presets">Material 预设色彩</string>
+    <string name="theme_tab_color">色彩</string>
+    <string name="theme_tab_texture">质感</string>
+    <string name="theme_tab_wallpaper">壁纸</string>
+    <string name="theme_style_label">主题风格</string>
+    <string name="theme_style_cupertino">Cupertino</string>
+    <string name="theme_style_classic">经典</string>
+    <string name="theme_apply_button">应用当前主题</string>
+    <string name="theme_reset_texture">恢复默认质感</string>
+    <string name="theme_classic_texture_hint">切换至 Cupertino 风格即可体验液态玻璃与光韵微调</string>
+    <string name="theme_preview_running">运行中</string>
+    <string name="theme_preview_node">日本专线 01</string>
     <string name="run_in_background">后台运行</string>
     <string name="url_test_running_background">URL 测试已转入后台运行，可在通知栏查看进度</string>
     <string name="url_test_cancelled">已取消 URL 测试</string>
