@@ -33,6 +33,7 @@ object Key {
     const val NIGHT_THEME = "nightTheme"
     const val AMOLED_PURE_BLACK = "amoledPureBlack"
     const val WALLPAPER_BLUR_RADIUS = "wallpaperBlurRadius"
+    const val BACKDROP_GLOW_INTENSITY = "backdropGlowIntensity"
     const val CARD_GLASS_OPACITY = "cardGlassOpacity"
     const val LIQUID_GLASS_MODE = "liquidGlassMode"
     const val CUSTOM_COLOR = "customColor"

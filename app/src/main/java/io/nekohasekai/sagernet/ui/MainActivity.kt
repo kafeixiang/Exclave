@@ -445,7 +445,9 @@ class MainActivity : ThemedActivity(),
             ambientGlow = ambientGlow,
             showMeshWhenDefault = Theme.isCupertino(),
         )
-        if (Theme.usingNightMode() && DataStore.amoledPureBlack && !Theme.isWallpaperTheme()) {
+        if (Theme.isCupertino() && !Theme.isWallpaperTheme()) {
+            window.setBackgroundDrawable(ColorDrawable(Theme.getCupertinoSurfaceColor(this)))
+        } else if (Theme.usingNightMode() && DataStore.amoledPureBlack && !Theme.isWallpaperTheme()) {
             window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
         }
     }
