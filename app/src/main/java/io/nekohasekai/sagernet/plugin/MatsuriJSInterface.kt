@@ -14,15 +14,15 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.matsuri.MatsuriBean
 import io.nekohasekai.sagernet.ktx.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import io.nekohasekai.sagernet.utils.JavaUtil
 import io.nekohasekai.sagernet.utils.WebViewUtil
 import java.io.File
 import java.io.FileInputStream
 import java.util.*
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -136,28 +136,26 @@ class MatsuriJSInterface(val plgId: String) {
 
     // Android call JS
 
-    private suspend fun callJS(script: String): String = suspendCoroutine {
-        val jsLatch = CountDownLatch(1)
-        var jsReceivedValue = ""
-
-        runOnMainDispatcher {
-            if (webView != null) {
-                webView!!.evaluateJavascript(script) { value ->
-                    jsReceivedValue = value
-                    jsLatch.countDown()
+    private suspend fun callJS(script: String): String {
+        val raw = withTimeoutOrNull(5000L) {
+            withContext(Dispatchers.Main) {
+                suspendCancellableCoroutine { cont ->
+                    val wv = webView
+                    if (wv != null) {
+                        wv.evaluateJavascript(script) { value ->
+                            if (cont.isActive) cont.resume(value ?: "")
+                        }
+                    } else {
+                        if (cont.isActive) cont.resume("webView is null")
+                    }
                 }
-            } else {
-                jsReceivedValue = "webView is null"
-                jsLatch.countDown()
             }
-        }
-
-        jsLatch.await(5, TimeUnit.SECONDS)
+        } ?: ""
 
         // evaluateJavascript escapes Javascript's String
-        jsReceivedValue = JavaUtil.unescapeString(jsReceivedValue.removeSurrounding("\""))
-        if (BuildConfig.DEBUG) Logs.d("$script: $jsReceivedValue")
-        it.resume(jsReceivedValue)
+        val result = JavaUtil.unescapeString(raw.removeSurrounding("\""))
+        if (BuildConfig.DEBUG) Logs.d("$script: $result")
+        return result
     }
 
     // call once
@@ -282,7 +280,9 @@ class MatsuriJSInterface(val plgId: String) {
 
         @JavascriptInterface
         fun toast(s: String) {
-            Toast.makeText(SagerNet.application.applicationContext, s, Toast.LENGTH_SHORT).show()
+            runOnMainDispatcher {
+                Toast.makeText(SagerNet.application.applicationContext, s, Toast.LENGTH_SHORT).show()
+            }
         }
 
         @JavascriptInterface
@@ -315,13 +315,15 @@ class MatsuriJSInterface(val plgId: String) {
 
         @JavascriptInterface
         fun listenOnPreferenceChanged(key: String) {
-            preferenceScreen?.findPreference<Preference>(key)
-                ?.setOnPreferenceChangeListener { preference, newValue ->
-                    runOnIoDispatcher {
-                        protocol?.onPreferenceChanged(preference.key, newValue!!)
+            runOnMainDispatcher {
+                preferenceScreen?.findPreference<Preference>(key)
+                    ?.setOnPreferenceChangeListener { preference, newValue ->
+                        runOnIoDispatcher {
+                            protocol?.onPreferenceChanged(preference.key, newValue!!)
+                        }
+                        true
                     }
-                    true
-                }
+            }
         }
 
         @JavascriptInterface
@@ -366,26 +368,17 @@ class MatsuriJSInterface(val plgId: String) {
         webView = null
     }
 
-    suspend fun destorySuspend() = withContext(Dispatchers.Main) {
-        destroy()
-    }
-
     object Default {
         val map = mutableMapOf<String, MatsuriJSInterface>()
 
         suspend fun destroyJsi(plgId: String) = withContext(Dispatchers.Main) {
-            if (map.containsKey(plgId)) {
-                map[plgId]!!.destroy()
-                map.remove(plgId)
-            }
+            map.remove(plgId)?.destroy()
         }
 
         // now it's manually managed
         suspend fun destroyAllJsi() = withContext(Dispatchers.Main) {
-            map.forEach { (t, u) ->
-                u.destroy()
-                map.remove(t)
-            }
+            map.values.forEach { it.destroy() }
+            map.clear()
         }
 
         suspend fun requireJsi(plgId: String): MatsuriJSInterface = withContext(Dispatchers.Main) {

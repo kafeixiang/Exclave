@@ -35,7 +35,6 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.StatsEntity
 import io.nekohasekai.sagernet.fmt.LOCALHOST
-import io.nekohasekai.sagernet.fmt.matsuri.needBypassRootUid
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.listByLineOrComma
 import io.nekohasekai.sagernet.ui.VpnRequestActivity
@@ -240,8 +239,7 @@ class VpnService : BaseVpnService(),
         val tunImplementation = DataStore.tunImplementation
         val needIncludeSelf = tunImplementation == TunImplementation.SYSTEM
         val needBypassRootUID = data.proxy!!.config.outboundTagsAll.values.any {
-            it?.requireBean()?.needBypassRootUID() == true ||
-                    it?.matsuriBean?.needBypassRootUid() == true
+            it?.requireBean()?.needBypassRootUID() == true
         }
         if (proxyApps || needBypassRootUID) {
             val bypass = DataStore.bypass

@@ -77,23 +77,25 @@ public class MatsuriBean extends AbstractBean {
         return p.getProtocolId();
     }
 
-    @Override
-    public boolean canMapping() {
+    private boolean getProtocolBoolean(String key) {
         Protocol p = MatsuriPluginManager.INSTANCE.findProtocol(protocolId);
         if (p == null) return false;
-        return p.getProtocolConfig().get("canMapping").getAsBoolean();
+        Boolean value = JsonKt.getBoolean(p.getProtocolConfig(), key, false);
+        return value != null && value;
     }
 
-    public boolean canICMPing() {
-        Protocol p = MatsuriPluginManager.INSTANCE.findProtocol(protocolId);
-        if (p == null) return false;
-        return p.getProtocolConfig().get("canICMPing").getAsBoolean();
+    @Override
+    public boolean canMapping() {
+        return getProtocolBoolean("canMapping");
+    }
+
+    @Override
+    public boolean needBypassRootUID() {
+        return getProtocolBoolean("needBypassRootUid");
     }
 
     public boolean canTCPing() {
-        Protocol p = MatsuriPluginManager.INSTANCE.findProtocol(protocolId);
-        if (p == null) return false;
-        return p.getProtocolConfig().get("canTCPing").getAsBoolean();
+        return getProtocolBoolean("canTCPing");
     }
 
     @NotNull
