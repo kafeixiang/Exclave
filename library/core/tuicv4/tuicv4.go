@@ -222,7 +222,12 @@ func (o *TuicV4Outbound) Process(ctx context.Context, link *transport.Link, dial
 			if err != nil {
 				return err
 			}
-			return singbridge.ReturnError(bufio.CopyPacketConn(ctx, singbridge.NewPacketConnWrapper(link, destination), serverConn.(network.PacketConn)))
+			packetConn, ok := serverConn.(network.PacketConn)
+			if !ok {
+				_ = serverConn.Close()
+				return newError("tuicv4: unexpected packet conn type ", reflect.TypeOf(serverConn))
+			}
+			return singbridge.ReturnError(bufio.CopyPacketConn(ctx, singbridge.NewPacketConnWrapper(link, destination), packetConn))
 		}
 	}
 }

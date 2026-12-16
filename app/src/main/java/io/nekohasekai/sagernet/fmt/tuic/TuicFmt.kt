@@ -18,16 +18,8 @@
 
 package io.nekohasekai.sagernet.fmt.tuic
 
-import com.google.gson.GsonBuilder
-import com.google.gson.JsonArray
-import com.google.gson.JsonObject
-import io.nekohasekai.sagernet.LogLevel
-import io.nekohasekai.sagernet.RootCAProvider
-import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.fmt.LOCALHOST
 import io.nekohasekai.sagernet.ktx.*
 import libexclavecore.Libexclavecore
-import java.io.File
 
 val supportedTuicCongestionControl = arrayOf("cubic", "bbr", "new_reno")
 val supportedTuicRelayMode = arrayOf("native", "quic")
@@ -132,54 +124,4 @@ fun TuicBean.toUri(): String {
         builder.addQueryParameter("mtu", "$mtu")
     }
     return builder.string
-}
-
-fun TuicBean.buildTuicConfig(port: Int, forExport: Boolean, cacheFile: (() -> File)?): String {
-    return GsonBuilder().setPrettyPrinting().create().toJson(JsonObject().apply {
-        add("relay", JsonObject().apply {
-            if (sni.isNotEmpty()) {
-                addProperty("server", sni)
-                addProperty("ip", finalAddress)
-            } else {
-                addProperty("server", serverAddress)
-                addProperty("ip", finalAddress)
-            }
-            addProperty("port", finalPort)
-            addProperty("token", token)
-
-            if (caText.isNotEmpty() && cacheFile != null) {
-                val caFile = cacheFile()
-                caFile.writeText(caText)
-                add("certificates", JsonArray().apply {
-                    add(caFile.absolutePath)
-                })
-            } else if (!forExport && DataStore.providerRootCA == RootCAProvider.ANDROID && caText.isEmpty()) {
-                add("certificates", JsonArray().apply {
-                    File("/system/etc/security/cacerts").listFiles()?.forEach { add(it.absolutePath) }
-                })
-            }
-
-            addProperty("udp_relay_mode", udpRelayMode)
-            if (alpn.isNotEmpty()) {
-                add("alpn", JsonArray().apply {
-                    alpn.listByLineOrComma().forEach { add(it) }
-                })
-            }
-            addProperty("congestion_controller", congestionController)
-            addProperty("disable_sni", disableSNI)
-            addProperty("reduce_rtt", reduceRTT)
-            addProperty("max_udp_relay_packet_size", mtu)
-        })
-        add("local", JsonObject().apply {
-            addProperty("ip", LOCALHOST)
-            addProperty("port", port)
-        })
-        addProperty("log_level", when (DataStore.logLevel) {
-            LogLevel.DEBUG -> "trace"
-            LogLevel.INFO -> "info"
-            LogLevel.WARNING -> "warn"
-            LogLevel.ERROR -> "error"
-            else -> "off"
-        })
-    })
 }
