@@ -45,17 +45,11 @@ import io.nekohasekai.sagernet.databinding.LayoutBackupBinding
 import io.nekohasekai.sagernet.databinding.LayoutImportBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressBinding
 import io.nekohasekai.sagernet.ktx.*
-import io.nekohasekai.sagernet.utils.Theme
+import io.nekohasekai.sagernet.utils.WebDAVClient
 import kotlinx.coroutines.Job
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.ProtocolException
-import java.net.Proxy
-import java.net.URL
-import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.zip.Deflater
@@ -66,7 +60,16 @@ import kotlin.io.encoding.Base64
 
 class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
-    private var isWebDAVBackup = false
+    companion object {
+        private val WEBDAV_HREF_PATTERNS = listOf(
+            """<D:href>[^<]*?exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</D:href>""".toRegex(),
+            """<d:href>[^<]*?exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</d:href>""".toRegex(),
+            """<href>[^<]*?exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</href>""".toRegex(),
+        )
+        private val BACKUP_NAME_REGEX = """exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)""".toRegex()
+        private val BACKUP_TIMESTAMP_REGEX = """(\d{8}_\d{6})""".toRegex()
+    }
+
     private var isBackupInProgress = false
     private var isRestoreInProgress = false
     private var restoreJob: Job? = null
@@ -203,39 +206,6 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         }
     }
 
-    private fun openWebDAVConn(urlString: String, method: String, credentials: String?): HttpURLConnection {
-        val url = URL(urlString)
-        val conn = if (SagerNet.started && DataStore.startedProfile > 0) {
-            url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", DataStore.socksPort))) as HttpURLConnection
-        } else {
-            url.openConnection() as HttpURLConnection
-        }
-        conn.connectTimeout = 15000
-        conn.readTimeout = 15000
-        try {
-            conn.requestMethod = method
-        } catch (_: ProtocolException) {
-            try {
-                val target = try {
-                    val delegateField = conn.javaClass.getDeclaredField("delegate")
-                    delegateField.isAccessible = true
-                    delegateField.get(conn)
-                } catch (_: Exception) {
-                    conn
-                }
-                val methodField = HttpURLConnection::class.java.getDeclaredField("method")
-                methodField.isAccessible = true
-                methodField.set(target, method)
-            } catch (_: Exception) {
-            }
-        }
-        conn.setRequestProperty("User-Agent", USER_AGENT)
-        if (!credentials.isNullOrEmpty()) {
-            conn.setRequestProperty("Authorization", credentials)
-        }
-        return conn
-    }
-
     private fun backupToWebDAV() {
         if (isBackupInProgress) {
             (requireActivity() as MainActivity).snackbar(R.string.backup_in_progress).show()
@@ -245,68 +215,62 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         val activity = requireActivity() as MainActivity
         runOnDefaultDispatcher {
             try {
-                isWebDAVBackup = true
                 val backupData = doBackupBytes(true, true, true)
-                isWebDAVBackup = false
 
-                val baseUrl = DataStore.webdavServer.trimEnd('/')
+                val baseUrl = WebDAVClient.validateServerUrl(DataStore.webdavServer)
                 val path = DataStore.webdavPath.trim('/').takeIf { it.isNotEmpty() } ?: "Exclave"
                 val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                val version = BuildConfig.VERSION_NAME
-                val fileName = "exclave_backup_${version}_$timestamp.zip"
+                val fileName = "exclave_backup_${BuildConfig.VERSION_NAME}_$timestamp.zip"
+                val credentials = WebDAVClient.basicAuthHeader(DataStore.webdavUsername, DataStore.webdavPassword)
+                val dirUrl = WebDAVClient.buildDirectoryUrl(baseUrl, path)
+                val fileUrl = "$dirUrl/${WebDAVClient.encodeSegment(fileName)}"
 
-                if (!baseUrl.startsWith("http://", ignoreCase = true) && !baseUrl.startsWith("https://", ignoreCase = true)) {
-                    throw Exception("Invalid server URL: must start with http:// or https://")
-                }
-
-                val credentials = "Basic " + Base64.encode(
-                    "${DataStore.webdavUsername}:${DataStore.webdavPassword}".toByteArray()
-                )
-
-                var dirUrl = baseUrl
-                for (segment in path.split('/').filter { it.isNotEmpty() }) {
-                    dirUrl += "/" + URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
-                }
-
-                val fileUrl = dirUrl + "/" + URLEncoder.encode(fileName, "UTF-8").replace("+", "%20")
-
-                val propfindConn = openWebDAVConn(dirUrl, "PROPFIND", credentials)
-                propfindConn.setRequestProperty("Depth", "0")
-                var needCreateDir = false
-                when (propfindConn.responseCode) {
-                    404 -> needCreateDir = true
-                    200, 207 -> needCreateDir = false
-                    401 -> throw Exception("Authentication failed")
-                    else -> {
-                        if (propfindConn.responseCode !in 200..299) {
-                            throw Exception("Failed to check directory (${propfindConn.responseCode}): ${propfindConn.responseMessage}")
+                val needCreateDir = WebDAVClient.execute(
+                    urlString = dirUrl,
+                    method = "PROPFIND",
+                    credentials = credentials,
+                    configure = { it.setRequestProperty("Depth", "0") },
+                ) { conn ->
+                    when (val code = conn.responseCode) {
+                        404 -> true
+                        200, 207 -> false
+                        401 -> throw Exception("Authentication failed")
+                        else -> {
+                            if (code !in 200..299) {
+                                throw Exception("Failed to check directory ($code): ${conn.responseMessage}")
+                            }
+                            false
                         }
                     }
                 }
 
                 if (needCreateDir) {
-                    val mkcolConn = openWebDAVConn(dirUrl, "MKCOL", credentials)
-                    if (mkcolConn.responseCode !in 200..299 && mkcolConn.responseCode != 405) {
-                        throw Exception("Failed to create directory (${mkcolConn.responseCode}): ${mkcolConn.responseMessage}")
+                    WebDAVClient.execute(dirUrl, "MKCOL", credentials) { conn ->
+                        if (conn.responseCode !in 200..299 && conn.responseCode != 405) {
+                            throw Exception("Failed to create directory (${conn.responseCode}): ${conn.responseMessage}")
+                        }
                     }
                 }
 
-                val putConn = openWebDAVConn(fileUrl, "PUT", credentials)
-                putConn.doOutput = true
-                putConn.setRequestProperty("Content-Type", "application/zip")
-                putConn.outputStream.use { os ->
-                    os.write(backupData)
-                }
-
-                if (putConn.responseCode !in 200..299) {
-                    throw Exception("Upload failed (${putConn.responseCode}): ${putConn.responseMessage}")
+                WebDAVClient.execute(
+                    urlString = fileUrl,
+                    method = "PUT",
+                    credentials = credentials,
+                    configure = {
+                        it.doOutput = true
+                        it.setRequestProperty("Content-Type", "application/zip")
+                    },
+                ) { conn ->
+                    conn.outputStream.use { os -> os.write(backupData) }
+                    if (conn.responseCode !in 200..299) {
+                        throw Exception("Upload failed (${conn.responseCode}): ${conn.responseMessage}")
+                    }
                 }
 
                 onMainDispatcher {
                     activity.snackbar(R.string.webdav_backup_success).show()
                 }
             } catch (e: Exception) {
-                isWebDAVBackup = false
                 Logs.w(e)
                 onMainDispatcher {
                     activity.snackbar(getString(R.string.webdav_backup_failed, e.message ?: "")).show()
@@ -326,56 +290,42 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
         val activity = requireActivity() as MainActivity
         restoreJob = runOnDefaultDispatcher {
             try {
-                val baseUrl = DataStore.webdavServer.trimEnd('/')
+                val baseUrl = WebDAVClient.validateServerUrl(DataStore.webdavServer)
                 val path = DataStore.webdavPath.trim('/').takeIf { it.isNotEmpty() } ?: "Exclave"
+                val credentials = WebDAVClient.basicAuthHeader(DataStore.webdavUsername, DataStore.webdavPassword)
+                val dirUrl = WebDAVClient.buildDirectoryUrl(baseUrl, path)
 
-                if (!baseUrl.startsWith("http://", ignoreCase = true) && !baseUrl.startsWith("https://", ignoreCase = true)) {
-                    throw Exception("Invalid server URL: must start with http:// or https://")
+                val responseBody = WebDAVClient.execute(
+                    urlString = dirUrl,
+                    method = "PROPFIND",
+                    credentials = credentials,
+                    configure = { it.setRequestProperty("Depth", "1") },
+                ) { conn ->
+                    if (conn.responseCode !in 200..299 && conn.responseCode != 207) {
+                        throw Exception("Failed to list directory: ${conn.responseMessage}")
+                    }
+                    conn.inputStream.bufferedReader().use { it.readText() }
                 }
-
-                val credentials = "Basic " + Base64.encode(
-                    "${DataStore.webdavUsername}:${DataStore.webdavPassword}".toByteArray()
-                )
-
-                var dirUrl = baseUrl
-                for (segment in path.split('/').filter { it.isNotEmpty() }) {
-                    dirUrl += "/" + URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
-                }
-
-                val propfindConn = openWebDAVConn(dirUrl, "PROPFIND", credentials)
-                propfindConn.setRequestProperty("Depth", "1")
-                if (propfindConn.responseCode !in 200..299 && propfindConn.responseCode != 207) {
-                    throw Exception("Failed to list directory: ${propfindConn.responseMessage}")
-                }
-
-                val responseBody = propfindConn.inputStream.bufferedReader().use { it.readText() }
-                val patterns = listOf(
-                    """<D:href>[^<]*?exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</D:href>""".toRegex(),
-                    """<d:href>[^<]*?exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</d:href>""".toRegex(),
-                    """<href>[^<]*?exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)</href>""".toRegex()
-                )
 
                 val backupFiles = mutableListOf<String>()
-                for (pattern in patterns) {
+                for (pattern in WEBDAV_HREF_PATTERNS) {
                     pattern.findAll(responseBody).forEach { match ->
-                        val href = match.value
-                        """exclave_backup_[^<]*?\d{8}_\d{6}\.(json|zip)""".toRegex()
-                            .find(href)?.value?.let { backupFiles.add(it) }
+                        BACKUP_NAME_REGEX.find(match.value)?.value?.let { backupFiles.add(it) }
                     }
                     if (backupFiles.isNotEmpty()) break
                 }
 
                 val latestBackup = backupFiles.maxByOrNull { fileName ->
-                    """(\d{8}_\d{6})""".toRegex().find(fileName)?.value ?: ""
+                    BACKUP_TIMESTAMP_REGEX.find(fileName)?.value ?: ""
                 } ?: throw Exception("No backup found")
 
-                val fileUrl = dirUrl + "/" + URLEncoder.encode(latestBackup, "UTF-8").replace("+", "%20")
-                val getConn = openWebDAVConn(fileUrl, "GET", credentials)
-                if (getConn.responseCode !in 200..299) {
-                    throw Exception("Download failed (${getConn.responseCode}): ${getConn.responseMessage}")
+                val fileUrl = "$dirUrl/${WebDAVClient.encodeSegment(latestBackup)}"
+                val content = WebDAVClient.execute(fileUrl, "GET", credentials) { conn ->
+                    if (conn.responseCode !in 200..299) {
+                        throw Exception("Download failed (${conn.responseCode}): ${conn.responseMessage}")
+                    }
+                    conn.inputStream.use { it.readBytes() }
                 }
-
-                val content = getConn.inputStream.use { it.readBytes() }
 
                 val backupContent = if (latestBackup.endsWith(".zip")) {
                     ZipInputStream(content.inputStream()).use { zis ->
@@ -393,46 +343,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
                 val json = parseJson(backupContent).asJsonObject
                 onMainDispatcher {
-                    if (!isAdded) return@onMainDispatcher
-
-                    val import = LayoutImportBinding.inflate(layoutInflater)
-                    if (!json.contains("profiles")) import.backupConfigurations.isVisible = false
-                    if (!json.contains("rules")) import.backupRules.isVisible = false
-                    if (!json.contains("settings")) import.backupSettings.isVisible = false
-
-                    MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
-                        .setView(import.root)
-                        .setPositiveButton(R.string.backup_import) { _, _ ->
-                            SagerNet.stopService()
-                            val binding = LayoutProgressBinding.inflate(layoutInflater)
-                            binding.content.text = getString(R.string.backup_importing)
-                            val dialog = AlertDialog.Builder(requireContext())
-                                .setView(binding.root)
-                                .setCancelable(false)
-                                .show()
-                            runOnDefaultDispatcher {
-                                runCatching {
-                                    if (!isAdded) return@runOnDefaultDispatcher
-                                    finishImport(
-                                        json,
-                                        import.backupConfigurations.isChecked,
-                                        import.backupRules.isChecked,
-                                        import.backupSettings.isChecked
-                                    )
-                                    ProcessPhoenix.triggerRebirth(
-                                        activity, Intent(activity, MainActivity::class.java)
-                                    )
-                                }.onFailure {
-                                    Logs.w(it)
-                                    onMainDispatcher {
-                                        activity.snackbar(it.readableMessage).show()
-                                    }
-                                }
-                                onMainDispatcher { dialog.dismiss() }
-                            }
-                        }
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .show()
+                    showImportDialog(activity, json)
                 }
             } catch (e: Exception) {
                 Logs.w(e)
@@ -443,6 +354,48 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
                 isRestoreInProgress = false
             }
         }
+    }
+
+    private fun showImportDialog(activity: MainActivity, json: JsonObject) {
+        if (!isAdded) return
+        val import = LayoutImportBinding.inflate(layoutInflater)
+        if (!json.contains("profiles")) import.backupConfigurations.isVisible = false
+        if (!json.contains("rules")) import.backupRules.isVisible = false
+        if (!json.contains("settings")) import.backupSettings.isVisible = false
+
+        MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
+            .setView(import.root)
+            .setPositiveButton(R.string.backup_import) { _, _ ->
+                SagerNet.stopService()
+                val binding = LayoutProgressBinding.inflate(layoutInflater)
+                binding.content.text = getString(R.string.backup_importing)
+                val dialog = AlertDialog.Builder(requireContext())
+                    .setView(binding.root)
+                    .setCancelable(false)
+                    .show()
+                runOnDefaultDispatcher {
+                    runCatching {
+                        if (!isAdded) return@runOnDefaultDispatcher
+                        finishImport(
+                            json,
+                            import.backupConfigurations.isChecked,
+                            import.backupRules.isChecked,
+                            import.backupSettings.isChecked
+                        )
+                        ProcessPhoenix.triggerRebirth(
+                            activity, Intent(activity, MainActivity::class.java)
+                        )
+                    }.onFailure {
+                        Logs.w(it)
+                        onMainDispatcher {
+                            activity.snackbar(it.readableMessage).show()
+                        }
+                    }
+                    onMainDispatcher { dialog.dismiss() }
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     fun Parcelable.toBase64Str(): String {
@@ -555,52 +508,7 @@ class BackupFragment : NamedFragment(R.layout.layout_backup) {
 
             val json = parseJson(content).asJsonObject
             onMainDispatcher {
-                val import = LayoutImportBinding.inflate(layoutInflater)
-                if (!json.contains("profiles")) {
-                    import.backupConfigurations.isVisible = false
-                }
-                if (!json.contains("rules")) {
-                    import.backupRules.isVisible = false
-                }
-                if (!json.contains("settings")) {
-                    import.backupSettings.isVisible = false
-                }
-                MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
-                    .setView(import.root)
-                    .setPositiveButton(R.string.backup_import) { _, _ ->
-                        SagerNet.stopService()
-
-                        val binding = LayoutProgressBinding.inflate(layoutInflater)
-                        binding.content.text = getString(R.string.backup_importing)
-                        val dialog = AlertDialog.Builder(requireContext())
-                            .setView(binding.root)
-                            .setCancelable(false)
-                            .show()
-                        runOnDefaultDispatcher {
-                            runCatching {
-                                finishImport(
-                                    json,
-                                    import.backupConfigurations.isChecked,
-                                    import.backupRules.isChecked,
-                                    import.backupSettings.isChecked
-                                )
-                                ProcessPhoenix.triggerRebirth(
-                                    activity, Intent(activity, MainActivity::class.java)
-                                )
-                            }.onFailure {
-                                Logs.w(it)
-                                onMainDispatcher {
-                                    activity.snackbar(it.readableMessage).show()
-                                }
-                            }
-
-                            onMainDispatcher {
-                                dialog.dismiss()
-                            }
-                        }
-                    }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                showImportDialog(activity, json)
             }
         } catch (e: Exception) {
             Logs.w(e)
