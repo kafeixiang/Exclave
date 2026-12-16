@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
 import androidx.annotation.ColorInt
+import androidx.core.graphics.ColorUtils
 import io.nekohasekai.sagernet.ktx.dp2px
 import kotlin.math.abs
 import kotlin.math.log10
@@ -148,7 +149,7 @@ class WaveView @JvmOverloads constructor(
             val widthF = width.toFloat()
             val heightF = height.toFloat()
 
-            strokePaint.color = if (isConnected) accentColor else adjustAlpha(accentColor)
+            strokePaint.color = if (isConnected) accentColor else ColorUtils.setAlphaComponent(accentColor, (Color.alpha(accentColor) * 0.4f).toInt())
             strokePaint.strokeWidth = if (isConnected) dp2px(2).toFloat() else dp2px(1).toFloat()
 
             // Glow effect
@@ -156,8 +157,16 @@ class WaveView @JvmOverloads constructor(
 
             val slice = widthF / (speedBuffer.size - 1)
             val centerIdx = (speedBuffer.size - 1) / 2f
+            val baseAmp = dp2px(3).toFloat()
+            val dynamicAmp = dp2px(12).toFloat()
+            val idleAmp = dp2px(2).toFloat()
+            val speedYScale = dp2px(6).toFloat()
+            val halfHeight = heightF / 2f
+            val halfSlice = slice / 2f
 
             path.reset()
+            var prevX = 0f
+            var prevY = 0f
             for (i in speedBuffer.indices) {
                 val x = i * slice
                 val normalizedIdx = (i - centerIdx) / centerIdx
@@ -169,39 +178,22 @@ class WaveView @JvmOverloads constructor(
 
                 // Dynamic wave amplitude & frequency based on real-time speed at point i
                 val sineFreq = if (isConnected) (0.25f + speedFactor * 0.25f) else 0.15f
-                val sineAmp = if (isConnected) (dp2px(3).toFloat() + speedFactor * dp2px(12).toFloat()) else dp2px(2).toFloat()
+                val sineAmp = if (isConnected) (baseAmp + speedFactor * dynamicAmp) else idleAmp
                 val sineOffset = sin(i * sineFreq + flowOffset) * sineAmp * edgeDampening
 
                 // Baseline Y height fluctuates with real-time speed
-                val speedYOffset = (speedFactor * dp2px(6).toFloat()) * edgeDampening
-                val y = heightF / 2f - speedYOffset + sineOffset
+                val speedYOffset = (speedFactor * speedYScale) * edgeDampening
+                val y = halfHeight - speedYOffset + sineOffset
 
                 if (i == 0) {
                     path.moveTo(x, y)
                 } else {
-                    val prevX = (i - 1) * slice
-                    val prevSpeedKB = speedBuffer[i - 1]
-                    val prevSpeedFactor = (log10(1f + prevSpeedKB) / 4f).coerceIn(0f, 1.2f)
-                    val prevNormalizedIdx = (i - 1 - centerIdx) / centerIdx
-                    val prevEdgeDampening = 1f - abs(prevNormalizedIdx) * 0.5f
-                    val prevSineFreq = if (isConnected) (0.25f + prevSpeedFactor * 0.25f) else 0.15f
-                    val prevSineAmp = if (isConnected) (dp2px(3).toFloat() + prevSpeedFactor * dp2px(12).toFloat()) else dp2px(2).toFloat()
-                    val prevSineOffset = sin((i - 1) * prevSineFreq + flowOffset) * prevSineAmp * prevEdgeDampening
-                    val prevSpeedYOffset = (prevSpeedFactor * dp2px(6).toFloat()) * prevEdgeDampening
-                    val prevY = heightF / 2f - prevSpeedYOffset + prevSineOffset
-
-                    path.cubicTo(prevX + slice / 2f, prevY, prevX + slice / 2f, y, x, y)
+                    path.cubicTo(prevX + halfSlice, prevY, prevX + halfSlice, y, x, y)
                 }
+                prevX = x
+                prevY = y
             }
             canvas.drawPath(path, strokePaint)
         } catch (_: Exception) {}
-    }
-
-    private fun adjustAlpha(@ColorInt color: Int, factor: Float = 0.4f): Int {
-        val alpha = (Color.alpha(color) * factor).toInt()
-        val red = Color.red(color)
-        val green = Color.green(color)
-        val blue = Color.blue(color)
-        return Color.argb(alpha, red, green, blue)
     }
 }

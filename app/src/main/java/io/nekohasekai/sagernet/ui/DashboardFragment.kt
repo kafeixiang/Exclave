@@ -13,18 +13,12 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
-import android.view.Menu
-import android.view.MenuInflater
-import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
-import androidx.core.view.ViewCompat
-import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentActivity
@@ -74,10 +68,6 @@ import java.util.Collections
 import java.util.Locale
 import kotlin.system.measureTimeMillis
 
-private const val MENU_ID_EDIT = 1001
-private const val MENU_ID_ADD = 1002
-private const val MENU_ID_DONE = 1003
-
 // 局部增量刷新 Payload 常量
 private const val PAYLOAD_STATUS = 1
 private const val PAYLOAD_SPEED = 2
@@ -92,7 +82,6 @@ private const val PAYLOAD_PROFILES = 9
 data class ServiceTarget(
     val id: String,
     val nameResId: Int,
-    val defaultName: String,
     val iconResId: Int,
     val testUrl: String
 )
@@ -103,19 +92,27 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         private var hasStartedOnce = false
 
         val SERVICE_TARGETS = listOf(
-            ServiceTarget("google", R.string.dashboard_google, "Google", R.drawable.ic_service_google, "https://www.google.com/generate_204"),
-            ServiceTarget("youtube", R.string.dashboard_youtube, "YouTube", R.drawable.ic_service_youtube, "https://www.youtube.com"),
-            ServiceTarget("github", R.string.dashboard_github, "GitHub", R.drawable.ic_service_github, "https://github.com"),
-            ServiceTarget("chatgpt", R.string.dashboard_chatgpt, "ChatGPT", R.drawable.ic_service_openai, "https://chatgpt.com"),
-            ServiceTarget("claude", R.string.dashboard_claude, "Claude", R.drawable.ic_service_claude, "https://claude.ai"),
-            ServiceTarget("gemini", R.string.dashboard_gemini, "Gemini", R.drawable.ic_service_gemini, "https://gemini.google.com"),
-            ServiceTarget("netflix", R.string.dashboard_netflix, "Netflix", R.drawable.ic_service_netflix, "https://www.netflix.com"),
-            ServiceTarget("disneyplus", R.string.dashboard_disneyplus, "Disney+", R.drawable.ic_service_disneyplus, "https://www.disneyplus.com"),
-            ServiceTarget("primevideo", R.string.dashboard_prime_video, "Prime Video", R.drawable.ic_service_primevideo, "https://www.primevideo.com"),
-            ServiceTarget("spotify", R.string.dashboard_spotify, "Spotify", R.drawable.ic_service_spotify, "https://www.spotify.com"),
-            ServiceTarget("tiktok", R.string.dashboard_tiktok, "TikTok", R.drawable.ic_service_tiktok, "https://www.tiktok.com"),
-            ServiceTarget("bilibili", R.string.dashboard_bilibili, "Bilibili", R.drawable.ic_service_bilibili, "https://www.bilibili.com")
+            ServiceTarget("google", R.string.dashboard_google, R.drawable.ic_service_google, "https://www.google.com/generate_204"),
+            ServiceTarget("youtube", R.string.dashboard_youtube, R.drawable.ic_service_youtube, "https://www.youtube.com"),
+            ServiceTarget("github", R.string.dashboard_github, R.drawable.ic_service_github, "https://github.com"),
+            ServiceTarget("chatgpt", R.string.dashboard_chatgpt, R.drawable.ic_service_openai, "https://chatgpt.com"),
+            ServiceTarget("claude", R.string.dashboard_claude, R.drawable.ic_service_claude, "https://claude.ai"),
+            ServiceTarget("gemini", R.string.dashboard_gemini, R.drawable.ic_service_gemini, "https://gemini.google.com"),
+            ServiceTarget("netflix", R.string.dashboard_netflix, R.drawable.ic_service_netflix, "https://www.netflix.com"),
+            ServiceTarget("disneyplus", R.string.dashboard_disneyplus, R.drawable.ic_service_disneyplus, "https://www.disneyplus.com"),
+            ServiceTarget("primevideo", R.string.dashboard_prime_video, R.drawable.ic_service_primevideo, "https://www.primevideo.com"),
+            ServiceTarget("spotify", R.string.dashboard_spotify, R.drawable.ic_service_spotify, "https://www.spotify.com"),
+            ServiceTarget("tiktok", R.string.dashboard_tiktok, R.drawable.ic_service_tiktok, "https://www.tiktok.com"),
+            ServiceTarget("bilibili", R.string.dashboard_bilibili, R.drawable.ic_service_bilibili, "https://www.bilibili.com")
         )
+
+        private fun formatElapsedUptime(connectedElapsedMs: Long): String {
+            val seconds = ((SystemClock.elapsedRealtime() - connectedElapsedMs) / 1000L).coerceAtLeast(0L)
+            val hrs = seconds / 3600
+            val mins = (seconds % 3600) / 60
+            val secs = seconds % 60
+            return String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+        }
     }
 
     enum class ItemType(
@@ -236,11 +233,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         var source: String = "ipquery.io"
     )
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        @Suppress("DEPRECATION")
-        setHasOptionsMenu(true)
-    }
+    private var cachedCardSpans: MutableMap<String, Int>? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -276,10 +269,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         }
 
         recyclerView?.layoutManager = gridLayoutManager
-        if (!Theme.isCupertino()) {
-            view.setBackgroundColor(Theme.getClassicListBackgroundColor())
-            recyclerView?.setBackgroundColor(Theme.getClassicListBackgroundColor())
-        }
+        view.applyClassicBackgroundIfNeeded(recyclerView)
         recyclerView?.applyGlassBlur()
         recyclerView?.adapter = adapter
         (recyclerView?.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
@@ -545,51 +535,10 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onCreateOptionsMenu(menu: Menu, inflater: MenuInflater) {
-        menu.clear()
-        if (isEditMode) {
-            val addMenuItem = menu.add(Menu.NONE, MENU_ID_ADD, Menu.NONE, R.string.dashboard_add_card)
-            addMenuItem.setIcon(R.drawable.ic_baseline_add_road_24)
-            addMenuItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-
-            val doneMenuItem = menu.add(Menu.NONE, MENU_ID_DONE, Menu.NONE, R.string.dashboard_edit_done)
-            doneMenuItem.setIcon(R.drawable.ic_action_done)
-            doneMenuItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        } else {
-            val editMenuItem = menu.add(Menu.NONE, MENU_ID_EDIT, Menu.NONE, R.string.dashboard_edit)
-            editMenuItem.setIcon(R.drawable.ic_image_edit)
-            editMenuItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-        }
-        @Suppress("DEPRECATION")
-        super.onCreateOptionsMenu(menu, inflater)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        return when (item.itemId) {
-            MENU_ID_EDIT -> {
-                toggleEditMode(true)
-                true
-            }
-            MENU_ID_DONE -> {
-                toggleEditMode(false)
-                true
-            }
-            MENU_ID_ADD -> {
-                openAddCardSheet()
-                true
-            }
-            else -> @Suppress("DEPRECATION") super.onOptionsItemSelected(item)
-        }
-    }
-
     @SuppressLint("NotifyDataSetChanged")
     fun toggleEditMode(enable: Boolean) {
         isEditMode = enable
         editModeFloatingBar?.isVisible = enable
-
-        activity?.invalidateOptionsMenu()
         adapter.notifyDataSetChanged()
     }
 
@@ -602,7 +551,8 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         sheet.show(parentFragmentManager, "AddDashboardCardSheet")
     }
 
-    private fun parseCardSpans(): MutableMap<String, Int> {
+    private fun getCardSpansMap(): MutableMap<String, Int> {
+        cachedCardSpans?.let { return it }
         val map = mutableMapOf<String, Int>()
         val raw = DataStore.dashboardSizes
         if (raw.isNotEmpty()) {
@@ -614,21 +564,22 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 }
             }
         }
+        cachedCardSpans = map
         return map
     }
 
     private fun saveCardSpans(map: Map<String, Int>) {
+        cachedCardSpans = map.toMutableMap()
         DataStore.dashboardSizes = map.entries.joinToString(",") { "${it.key}:${it.value}" }
     }
 
     fun getCardSpan(id: String, defaultSpan: Int): Int {
-        val map = parseCardSpans()
-        return map[id] ?: defaultSpan
+        return getCardSpansMap()[id] ?: defaultSpan
     }
 
     @SuppressLint("NotifyDataSetChanged")
     fun setCardSpan(id: String, span: Int) {
-        val map = parseCardSpans()
+        val map = getCardSpansMap()
         map[id] = span
         saveCardSpans(map)
         recyclerView?.layoutManager?.requestLayout()
@@ -716,7 +667,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
             while (isAdded) {
                 if (isDashboardVisible && isResumed) {
                     if (lastState == BaseService.State.Connected) {
-                        adapter.updateItemWithPayload(ItemType.STATUS, PAYLOAD_STATUS)
+                        adapter.updateItemWithPayload(ItemType.STATUS, PAYLOAD_RUNTIME)
                         adapter.updateItemWithPayload(ItemType.RUN_TIME, PAYLOAD_RUNTIME)
                     }
                     adapter.updateItemWithPayload(ItemType.MEMORY_INFO, PAYLOAD_MEMORY)
@@ -813,22 +764,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         geoIpJob?.cancel()
         isFetchingGeoIP = true
 
-        geoIpInfo.ip = ""
-        geoIpInfo.location = ""
-        geoIpInfo.isp = ""
-        geoIpInfo.organization = ""
-        geoIpInfo.asn = ""
-        geoIpInfo.countryCode = ""
-        geoIpInfo.ipType = ""
-        geoIpInfo.qualityLevel = ""
-        geoIpInfo.riskScore = 0
-        geoIpInfo.isVpn = false
-        geoIpInfo.isProxy = false
-        geoIpInfo.isTor = false
-        geoIpInfo.isDatacenter = false
-        geoIpInfo.isMobile = false
-        geoIpInfo.isAbuser = false
-        geoIpInfo.source = ""
+        geoIpInfo = GeoIpData(source = "")
 
         if (::adapter.isInitialized) {
             adapter.updateItemWithPayload(ItemType.GEOIP, PAYLOAD_GEOIP)
@@ -1114,27 +1050,31 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
         }
     }
 
+    private fun createAndUpdateSubscription(url: String, successMessage: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val group = ProxyGroup(type = GroupType.SUBSCRIPTION).apply {
+                subscription = SubscriptionBean().apply {
+                    link = url
+                    name = getString(R.string.subscription)
+                }
+            }
+            GroupManager.createGroup(group)
+            GroupUpdater.startUpdate(group, true)
+            withContext(Dispatchers.Main) {
+                if (isAdded) {
+                    (activity as? MainActivity)?.snackbar(successMessage)?.show()
+                    refreshDbSnapshot()
+                }
+            }
+        }
+    }
+
     private fun handleImportSubscription() {
         val text = SagerNet.getClipboardText().trim()
         val isUrl = text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)
 
         if (isUrl) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                val group = ProxyGroup(type = GroupType.SUBSCRIPTION).apply {
-                    subscription = SubscriptionBean().apply {
-                        link = text
-                        name = getString(R.string.subscription)
-                    }
-                }
-                GroupManager.createGroup(group)
-                GroupUpdater.startUpdate(group, true)
-                withContext(Dispatchers.Main) {
-                    if (isAdded) {
-                        (activity as? MainActivity)?.snackbar("已解析剪贴板订阅链接并开始更新！")?.show()
-                        refreshDbSnapshot()
-                    }
-                }
-            }
+            createAndUpdateSubscription(text, "已解析剪贴板订阅链接并开始更新！")
         } else if (text.isNotEmpty()) {
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
@@ -1181,22 +1121,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val url = input.text?.toString()?.trim() ?: ""
                 if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val group = ProxyGroup(type = GroupType.SUBSCRIPTION).apply {
-                            subscription = SubscriptionBean().apply {
-                                link = url
-                                name = getString(R.string.subscription)
-                            }
-                        }
-                        GroupManager.createGroup(group)
-                        GroupUpdater.startUpdate(group, true)
-                        withContext(Dispatchers.Main) {
-                            if (isAdded) {
-                                (activity as? MainActivity)?.snackbar("已成功添加订阅并更新！")?.show()
-                                refreshDbSnapshot()
-                            }
-                        }
-                    }
+                    createAndUpdateSubscription(url, "已成功添加订阅并更新！")
                 } else {
                     (activity as? MainActivity)?.snackbar(getString(R.string.subscription_import))?.show()
                 }
@@ -1225,22 +1150,10 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
 
         override fun getItemViewType(position: Int): Int = items[position].ordinal
 
-        private fun applyFrostedCardStyle(card: MaterialCardView) {
-            val ctx = card.context
-            card.setCardBackgroundColor(Theme.getCardBackgroundColor(ctx, false))
-            card.strokeColor = Theme.getCardStrokeColor(ctx, false)
-            card.strokeWidth = ctx.resources.getDimensionPixelSize(R.dimen.card_stroke_width)
-            card.radius = dp2px(20).toFloat()
-            card.cardElevation = 0f
-            card.maxCardElevation = 0f
-            card.preventCornerOverlap = false
-            card.useCompatPadding = false
-        }
-
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
             val type = ItemType.entries[viewType]
             val inflater = LayoutInflater.from(parent.context)
-            val holder = when (type) {
+            return when (type) {
                 ItemType.STATUS -> StatusViewHolder(ItemDashboardStatusBinding.inflate(inflater, parent, false))
                 ItemType.SPEED -> SpeedViewHolder(ItemDashboardSpeedBinding.inflate(inflater, parent, false))
                 ItemType.TRAFFIC -> TrafficViewHolder(ItemDashboardTrafficBinding.inflate(inflater, parent, false))
@@ -1253,12 +1166,9 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 ItemType.DNS_QUERIES -> DnsQueriesViewHolder(ItemDashboardDnsBinding.inflate(inflater, parent, false))
                 ItemType.MEMORY_INFO -> MemoryInfoViewHolder(ItemDashboardMemoryBinding.inflate(inflater, parent, false))
             }
-            (holder.itemView as? MaterialCardView)?.let { applyFrostedCardStyle(it) }
-            return holder
         }
 
         override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-            (holder.itemView as? MaterialCardView)?.let { applyFrostedCardStyle(it) }
             when (holder) {
                 is StatusViewHolder -> holder.bind()
                 is SpeedViewHolder -> holder.bind()
@@ -1278,7 +1188,13 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
             if (payloads.isNotEmpty()) {
                 // 局部高效增量刷新，跳过重新设置卡片样式和重新绑定点击事件
                 when (holder) {
-                    is StatusViewHolder -> holder.updatePartial()
+                    is StatusViewHolder -> {
+                        if (payloads.all { it == PAYLOAD_RUNTIME }) {
+                            holder.updateRuntimeOnly()
+                        } else {
+                            holder.updatePartial()
+                        }
+                    }
                     is SpeedViewHolder -> holder.updatePartial()
                     is TrafficViewHolder -> holder.updatePartial()
                     is GeoIpViewHolder -> holder.updatePartial()
@@ -1573,15 +1489,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 }
 
                 // 5. Bottom Cells: 运行时长 & 出口组织
-                if (lastState == BaseService.State.Connected && serviceConnectedTime > 0L) {
-                    val seconds = ((SystemClock.elapsedRealtime() - serviceConnectedTime) / 1000L).coerceAtLeast(0L)
-                    val hrs = seconds / 3600
-                    val mins = (seconds % 3600) / 60
-                    val secs = seconds % 60
-                    binding.textCellRuntime.text = String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
-                } else {
-                    binding.textCellRuntime.text = "—"
-                }
+                updateRuntimeOnly()
 
                 val orgInfo = geoIpInfo.organization.ifEmpty { geoIpInfo.isp }
                 if (orgInfo.isNotEmpty()) {
@@ -1626,6 +1534,14 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                     }
                 } else {
                     stopBreathing()
+                }
+            }
+
+            fun updateRuntimeOnly() {
+                binding.textCellRuntime.text = if (lastState == BaseService.State.Connected && serviceConnectedTime > 0L) {
+                    formatElapsedUptime(serviceConnectedTime)
+                } else {
+                    "—"
                 }
             }
         }
@@ -2058,11 +1974,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
 
             fun updatePartial() {
                 if (lastState == BaseService.State.Connected && serviceConnectedTime > 0L) {
-                    val seconds = ((SystemClock.elapsedRealtime() - serviceConnectedTime) / 1000L).coerceAtLeast(0L)
-                    val hrs = seconds / 3600
-                    val mins = (seconds % 3600) / 60
-                    val secs = seconds % 60
-                    binding.runtimeText.text = String.format(Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+                    binding.runtimeText.text = formatElapsedUptime(serviceConnectedTime)
                     binding.runtimeStatus.setText(R.string.connected)
                 } else {
                     binding.runtimeText.text = "--:--:--"
@@ -2120,8 +2032,7 @@ class DashboardFragment : Fragment(R.layout.layout_dashboard) {
                 val usedMemMB = (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)
                 val maxMemMB = runtime.maxMemory() / (1024 * 1024)
 
-                val context = itemView.context
-                binding.memoryText.text = context.getString(R.string.dashboard_traffic_total, "$usedMemMB MB").replace("/", "").trim()
+                binding.memoryText.text = "$usedMemMB MB"
                 binding.memoryStatus.text = "JVM Heap $usedMemMB / $maxMemMB MB"
             }
         }

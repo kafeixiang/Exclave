@@ -41,11 +41,6 @@ class TrafficRingView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
     }
 
-    private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dpToPx(2f)
-    }
-
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = dpToPx(11f)
@@ -61,11 +56,7 @@ class TrafficRingView @JvmOverloads constructor(
 
     private var centerText: String = "0%"
 
-    private var pulseFraction = 0f
-    private var isPulsing = false
-
     private var progressAnimator: ValueAnimator? = null
-    private var pulseAnimator: ValueAnimator? = null
 
     init {
         resolveColors()
@@ -174,53 +165,6 @@ class TrafficRingView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * 兼容接口：设置单个进度（默认当作下载进度）
-     */
-    fun setProgressPercent(percent: Float, animate: Boolean = false) {
-        val clamped = percent.coerceIn(0f, 1f)
-        targetDownloadAngle = clamped * 360f
-        targetUploadAngle = 0f
-        centerText = "${(clamped * 100).toInt()}%"
-
-        progressAnimator?.cancel()
-        if (animate) {
-            val startDl = currentDownloadAngle
-            progressAnimator = ValueAnimator.ofFloat(startDl, targetDownloadAngle).apply {
-                duration = 350
-                interpolator = DecelerateInterpolator()
-                addUpdateListener { anim ->
-                    currentDownloadAngle = anim.animatedValue as Float
-                    currentUploadAngle = 0f
-                    invalidate()
-                }
-                start()
-            }
-        } else {
-            currentDownloadAngle = targetDownloadAngle
-            currentUploadAngle = 0f
-            invalidate()
-        }
-    }
-
-    /**
-     * 触发连接/断开时的单次脉冲扩张过渡波
-     */
-    fun triggerConnectionPulse() {
-        pulseAnimator?.cancel()
-        isPulsing = true
-        pulseFraction = 0f
-        pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1000
-            interpolator = DecelerateInterpolator()
-            addUpdateListener { anim ->
-                pulseFraction = anim.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
-    }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
@@ -247,16 +191,9 @@ class TrafficRingView @JvmOverloads constructor(
         }
 
         if (ul > 0f) {
-            val startUl = if (hasBoth) -90f + dl else -90f + dl
+            val startUl = -90f + dl
             val sweepUl = if (hasBoth) (ul - gap).coerceAtLeast(1f) else ul
             canvas.drawArc(rectF, startUl, sweepUl, false, uploadPaint)
-        }
-
-        if (isPulsing && pulseFraction < 1f) {
-            val pulseRadius = baseRadius + pulseFraction * dpToPx(8f)
-            val alpha = ((1.0f - pulseFraction) * 160).toInt().coerceIn(0, 255)
-            pulsePaint.color = Color.argb(alpha, Color.red(downloadColor), Color.green(downloadColor), Color.blue(downloadColor))
-            canvas.drawCircle(centerX, centerY, pulseRadius, pulsePaint)
         }
 
         val textY = centerY - ((textPaint.descent() + textPaint.ascent()) / 2f)
@@ -270,6 +207,5 @@ class TrafficRingView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         progressAnimator?.cancel()
-        pulseAnimator?.cancel()
     }
 }

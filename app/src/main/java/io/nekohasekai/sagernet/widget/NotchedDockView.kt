@@ -2,7 +2,6 @@ package io.nekohasekai.sagernet.widget
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -32,15 +31,6 @@ class NotchedDockView @JvmOverloads constructor(
     private val fillPath = Path()
     private val strokePath = Path()
 
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = dp2px(3).toFloat()
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-
-    private val cradlePath = Path()
-
     private var customFabCenterX = -1f
     private var customFabCenterY = Float.MIN_VALUE
     private var customFabRadius = -1f
@@ -54,7 +44,6 @@ class NotchedDockView @JvmOverloads constructor(
     private val rectLeftShoulder = RectF()
     private val rectCradle = RectF()
     private val rectRightShoulder = RectF()
-    private val islandBounds = RectF()
 
     fun setIslandMode(island: Boolean) {
         if (isIslandMode != island) {
@@ -89,7 +78,6 @@ class NotchedDockView @JvmOverloads constructor(
         }
         fillPath.reset()
         fillPath.set(strokePath)
-        cradlePath.reset()
     }
 
     private fun updatePaths() {
@@ -176,9 +164,6 @@ class NotchedDockView @JvmOverloads constructor(
                 strokePath.quadTo(0f, h, 0f, h - r)
                 strokePath.close()
 
-                cradlePath.reset()
-                cradlePath.arcTo(rectCradle, aCradleStart, sweepCradle, false)
-
                 fillPath.reset()
                 fillPath.set(strokePath)
             } else {
@@ -194,9 +179,6 @@ class NotchedDockView @JvmOverloads constructor(
                 strokePath.lineTo(w - r, 0f)
                 strokePath.quadTo(w, 0f, w, r)
                 strokePath.lineTo(w, h)
-
-                cradlePath.reset()
-                cradlePath.arcTo(rectCradle, aCradleStart, sweepCradle, false)
 
                 fillPath.reset()
                 fillPath.set(strokePath)

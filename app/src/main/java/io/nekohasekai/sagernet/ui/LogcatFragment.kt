@@ -34,7 +34,6 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.databinding.LayoutLogcatBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.utils.ColorUtils
-import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.CrashHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

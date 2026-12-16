@@ -96,7 +96,6 @@ class MorphToggleButton @JvmOverloads constructor(
     private var morphAnimator: ValueAnimator? = null
     private var pressScale: Float = 1f
 
-    private var isRunningState: Boolean = false
     private var isConnectingState: Boolean = false
     private var useAccentFill: Boolean = false
 
@@ -134,7 +133,6 @@ class MorphToggleButton @JvmOverloads constructor(
     }
 
     fun setRunning(running: Boolean, animate: Boolean = true) {
-        isRunningState = running
         val target = if (running) 1f else 0f
         if (!animate) {
             morphAnimator?.cancel()

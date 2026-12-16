@@ -24,17 +24,11 @@ package io.nekohasekai.sagernet.ui
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.Outline
-import android.graphics.Rect
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.view.ViewOutlineProvider
-import android.util.TypedValue
 import android.Manifest
 import android.app.ActivityManager
-import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -43,13 +37,11 @@ import android.provider.Settings
 import android.text.util.Linkify
 import android.view.KeyEvent
 import android.view.MenuItem
-import android.view.WindowManager
 import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.IdRes
-import androidx.appcompat.app.AlertDialog
 import io.nekohasekai.sagernet.bg.test.UrlTestManager
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.WallpaperManager
@@ -59,8 +51,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.setPadding
 import androidx.core.view.updatePadding
 import androidx.preference.PreferenceDataStore
-import com.google.android.material.bottomappbar.BottomAppBar.FAB_ALIGNMENT_MODE_CENTER
-import com.google.android.material.bottomappbar.BottomAppBar.FAB_ALIGNMENT_MODE_END
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
 import com.google.android.material.snackbar.Snackbar
@@ -210,12 +200,7 @@ class MainActivity : ThemedActivity(),
         setContentView(binding.root)
 
         updateWallpaperBackground()
-        
         updateCupertinoTheme()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            binding.coordinator.setRenderEffect(null)
-        }
 
         changeState(BaseService.State.Idle)
         connection.connect(this, this)
@@ -502,21 +487,8 @@ class MainActivity : ThemedActivity(),
     private fun updateCupertinoTheme() {
         val colorAccent = Theme.getAccentColor(this)
         binding.cupertinoDock.setAccentColor(colorAccent)
-        
-        val isNight = io.nekohasekai.sagernet.utils.Theme.usingNightMode()
-        
-        binding.ambientGlow.backgroundTintList = ColorStateList.valueOf(colorAccent)
-        binding.ambientGlow.alpha = if (isNight) 0f else 0.1f
-        binding.ambientGlow.visibility = if (isNight) View.GONE else View.VISIBLE
-        
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            binding.ambientGlow.setRenderEffect(
-                RenderEffect.createBlurEffect(40f, 40f, Shader.TileMode.DECAL)
-            )
-        }
-        
-        if (isNight) {
-            window.navigationBarColor = android.graphics.Color.BLACK
+        if (Theme.usingNightMode()) {
+            window.navigationBarColor = Color.BLACK
         }
     }
 
@@ -556,7 +528,6 @@ class MainActivity : ThemedActivity(),
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
         changeState(state, msg, true)
         val fragment = supportFragmentManager.findFragmentById(R.id.fragment_holder)
-        (fragment as? DashboardFragment)?.stateChanged(state, profileName)
         (fragment as? ConfigurationFragment)?.apply {
             stateChanged(state, profileName)
             refreshAllSelections()
@@ -587,15 +558,9 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun statsUpdated(stats: List<AppStats>) {
-        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? TrafficFragment)?.emitStats(
-            stats
-        )
-        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ConfigurationFragment)?.appStatsUpdated(
-            stats
-        )
-        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? DashboardFragment)?.appStatsUpdated(
-            stats
-        )
+        val fragment = supportFragmentManager.findFragmentById(R.id.fragment_holder)
+        (fragment as? TrafficFragment)?.emitStats(stats)
+        (fragment as? ConfigurationFragment)?.appStatsUpdated(stats)
     }
 
     override fun routeAlert(type: Int, routeName: String) {
@@ -708,7 +673,6 @@ class MainActivity : ThemedActivity(),
         if (isCurrent) {
             binding.cupertinoDock.updateTraffic(stats.txRateProxy, stats.rxRateProxy)
             val fragment = supportFragmentManager.findFragmentById(R.id.fragment_holder)
-            (fragment as? DashboardFragment)?.trafficUpdated(stats)
             (fragment as? ConfigurationFragment)?.trafficUpdated(stats)
         }
 

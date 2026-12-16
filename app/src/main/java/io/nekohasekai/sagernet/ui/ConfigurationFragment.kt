@@ -64,7 +64,6 @@ import io.nekohasekai.sagernet.*
 import io.nekohasekai.sagernet.aidl.TrafficStats
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.test.UrlTestManager
-import io.nekohasekai.sagernet.bg.test.V2RayTestInstance
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.databinding.LayoutAppsItemBinding
 import io.nekohasekai.sagernet.databinding.LayoutProfileBinding
@@ -79,7 +78,6 @@ import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.Protocols
 import io.nekohasekai.sagernet.group.RawUpdater
 import io.nekohasekai.sagernet.ktx.*
-import io.nekohasekai.sagernet.plugin.MatsuriJSInterface
 import io.nekohasekai.sagernet.plugin.MatsuriPluginManager
 import io.nekohasekai.sagernet.plugin.PluginManager
 import io.nekohasekai.sagernet.ui.profile.*
@@ -950,7 +948,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
     }
 
-    inner class TestDialog(val isResuming: Boolean = false) : UrlTestManager.Listener {
+    inner class TestDialog : UrlTestManager.Listener {
         val binding = LayoutProgressListBinding.inflate(layoutInflater)
         lateinit var dialog: AlertDialog
         val results = ArrayList<ProxyEntity>()
@@ -1141,66 +1139,34 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     }
 
-    private fun ProxyEntity.useBrowserForwarder(): Boolean {
-        return when (val bean = requireBean()) {
-            is StandardV2RayBean -> {
-                when (bean.type) {
-                    "ws" -> bean.wsUseBrowserForwarder
-                    "splithttp" -> bean.shUseBrowserForwarder
-                    else -> false
-                }
-            }
-            is ChainBean -> {
-                SagerDatabase.proxyDao.getEntities(bean.proxies).any {
-                    it.useBrowserForwarder()
-                }
-            }
-            is BalancerBean -> {
-                SagerDatabase.proxyDao.getEntities(bean.proxies).any {
-                    it.useBrowserForwarder()
-                }
-            }
-            is MatsuriBean -> !bean.canTCPing()
-            else -> false
-        }
-    }
-
     @Suppress("EXPERIMENTAL_API_USAGE")
     fun urlTest() {
         if (!UrlTestManager.isTesting) {
             val group = DataStore.currentGroup()
             UrlTestManager.startTest(requireContext(), group.id)
         }
-        val test = TestDialog(isResuming = UrlTestManager.isTesting)
+        val test = TestDialog()
         activeTestDialog = test
         test.show()
     }
 
-    fun stateChanged(state: BaseService.State, profileName: String?) {
+    private fun activeDashboardFragments(): Set<DashboardFragment> = buildSet {
         if (::adapter.isInitialized) {
-            adapter.dashboardFragment?.stateChanged(state, profileName)
+            adapter.dashboardFragment?.let(::add)
         }
-        childFragmentManager.fragments.filterIsInstance<DashboardFragment>().forEach {
-            it.stateChanged(state, profileName)
-        }
+        addAll(childFragmentManager.fragments.filterIsInstance<DashboardFragment>())
+    }
+
+    fun stateChanged(state: BaseService.State, profileName: String?) {
+        activeDashboardFragments().forEach { it.stateChanged(state, profileName) }
     }
 
     fun trafficUpdated(stats: TrafficStats) {
-        if (::adapter.isInitialized) {
-            adapter.dashboardFragment?.trafficUpdated(stats)
-        }
-        childFragmentManager.fragments.filterIsInstance<DashboardFragment>().forEach {
-            it.trafficUpdated(stats)
-        }
+        activeDashboardFragments().forEach { it.trafficUpdated(stats) }
     }
 
     fun appStatsUpdated(stats: List<AppStats>) {
-        if (::adapter.isInitialized) {
-            adapter.dashboardFragment?.appStatsUpdated(stats)
-        }
-        childFragmentManager.fragments.filterIsInstance<DashboardFragment>().forEach {
-            it.appStatsUpdated(stats)
-        }
+        activeDashboardFragments().forEach { it.appStatsUpdated(stats) }
     }
 
     fun needsAppStatsUpdates(): Boolean {
@@ -1414,11 +1380,6 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         private var actionButtonPressed = false
 
-        private fun isProfileEditable(id: Long): Boolean {
-            return ((activity as? MainActivity)
-                ?: return false).state == BaseService.State.Stopped || id != DataStore.selectedProxy
-        }
-
         lateinit var layoutManager: RecyclerView.LayoutManager
         private lateinit var itemTouchHelper: ItemTouchHelper
 
@@ -1441,26 +1402,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                         ItemTouchHelper.UP or ItemTouchHelper.DOWN
                     }
                     return makeMovementFlags(dragFlags, 0) // No swipe flags
-                }
-
-                override fun getSwipeDirs(
-                    recyclerView: RecyclerView,
-                    viewHolder: RecyclerView.ViewHolder,
-                ): Int {
-                    return 0
-                }
-
-                override fun getDragDirs(
-                    recyclerView: RecyclerView,
-                    viewHolder: RecyclerView.ViewHolder,
-                ): Int {
-                    return if (isEnabled && !actionButtonPressed) {
-                        if (DataStore.groupLayoutMode == 1) {
-                            ItemTouchHelper.UP or ItemTouchHelper.DOWN or ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT
-                        } else {
-                            ItemTouchHelper.UP or ItemTouchHelper.DOWN
-                        }
-                    } else 0
                 }
 
                 override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
@@ -1714,23 +1655,6 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             private fun getItemAt(index: Int) = getItem(configurationIdList[index])
-
-            private fun hasMiddleRow(p: ProxyEntity): Boolean {
-                val showTraffic = p.rx + p.tx != 0L
-                var address = p.displayAddress()
-                if (p.requireBean().name.isBlank() || !DataStore.alwaysShowAddress) {
-                    address = ""
-                }
-                return !((!showTraffic || p.status <= 0) && address.isBlank())
-            }
-
-            fun neighbourHasMiddleRow(position: Int): Boolean {
-                if (position == RecyclerView.NO_POSITION) return false
-                val np = if (position % 2 == 0) position + 1 else position - 1
-                if (np < 0 || np >= itemCount) return false
-                val profile = getItemAt(np) ?: return false
-                return hasMiddleRow(profile)
-            }
 
             override fun onCreateViewHolder(
                 parent: ViewGroup,
@@ -2148,27 +2072,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
 
                 deleteButton.setOnClickListener {
-                    val profile = entity
-                    adapter.let { adapter ->
-                        val index = adapter.configurationIdList.indexOf(profile.id)
-                        if (index >= 0) {
-                            if (DataStore.confirmProfileDelete) {
-                                AlertDialog.Builder(requireContext())
-                                    .setTitle(R.string.delete_confirm_prompt)
-                                    .setPositiveButton(R.string.yes) { dialog: DialogInterface, which: Int ->
-                                        adapter.remove(index)
-                                        adapter.pendingDeletedIds.add(profile.id)
-                                        undoManager.remove(index to profile)
-                                    }
-                                    .setNegativeButton(R.string.no, null)
-                                    .show()
-                            } else {
-                                adapter.remove(index)
-                                adapter.pendingDeletedIds.add(profile.id)
-                                undoManager.remove(index to profile)
-                            }
-                        }
-                    }
+                    confirmAndDeleteProfile(entity)
                 }
 
                 deleteButton.suppressDragWhilePressed { actionButtonPressed = it }
@@ -2187,26 +2091,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 true
                             }
                             R.id.action_share -> {
-                                showShare(it)
+                                showShareMenu(it, entity)
                                 true
                             }
                             R.id.action_delete -> {
-                                adapter.let { adapter ->
-                                    val index = adapter.configurationIdList.indexOf(entity.id)
-                                    if (DataStore.confirmProfileDelete) {
-                                        AlertDialog.Builder(requireContext())
-                                            .setTitle(R.string.delete_confirm_prompt)
-                                            .setPositiveButton(R.string.yes) { dialog: DialogInterface, which: Int ->
-                                                adapter.remove(index)
-                                                undoManager.remove(index to entity)
-                                            }
-                                            .setNegativeButton(R.string.no, null)
-                                            .show()
-                                    } else {
-                                        adapter.remove(index)
-                                        undoManager.remove(index to entity)
-                                    }
-                                }
+                                confirmAndDeleteProfile(entity)
                                 true
                             }
                             else -> false
@@ -2217,6 +2106,28 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 updateState(proxyEntity)
                 updateSelectionState(proxyEntity.id)
+            }
+
+            private fun confirmAndDeleteProfile(profile: ProxyEntity) {
+                val index = adapter.configurationIdList.indexOf(profile.id)
+                if (index < 0) return
+                val performDelete = {
+                    val currentIndex = adapter.configurationIdList.indexOf(profile.id)
+                    if (currentIndex >= 0) {
+                        adapter.remove(currentIndex)
+                        adapter.pendingDeletedIds.add(profile.id)
+                        undoManager.remove(currentIndex to profile)
+                    }
+                }
+                if (DataStore.confirmProfileDelete) {
+                    AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.delete_confirm_prompt)
+                        .setPositiveButton(R.string.yes) { _, _ -> performDelete() }
+                        .setNegativeButton(R.string.no, null)
+                        .show()
+                } else {
+                    performDelete()
+                }
             }
 
             fun updateSelectionState(entityId: Long) {
@@ -2233,61 +2144,30 @@ class ConfigurationFragment @JvmOverloads constructor(
                 entity = proxyEntity
 
                 val isDoubleColumn = DataStore.groupLayoutMode == 1
-                if (isDoubleColumn) {
-                    profileName.maxLines = 1
-                    profileName.ellipsize = TextUtils.TruncateAt.END
+                profileName.maxLines = if (isDoubleColumn) 1 else 2
+                profileName.ellipsize = TextUtils.TruncateAt.END
+                profileAddress.maxLines = 1
+                profileAddress.ellipsize = TextUtils.TruncateAt.END
+                trafficText.maxLines = 1
+                trafficText.ellipsize = TextUtils.TruncateAt.END
+                profileType.maxLines = 1
+                profileType.ellipsize = TextUtils.TruncateAt.END
+                profileStatus.maxLines = 1
+                profileStatus.ellipsize = TextUtils.TruncateAt.END
+                middleLine.orientation = LinearLayout.HORIZONTAL
+                bottomLine.orientation = LinearLayout.HORIZONTAL
 
-                    profileAddress.maxLines = 1
-                    profileAddress.ellipsize = TextUtils.TruncateAt.END
-
-                    trafficText.maxLines = 1
-                    trafficText.ellipsize = TextUtils.TruncateAt.END
-
-                    profileType.maxLines = 1
-                    profileType.ellipsize = TextUtils.TruncateAt.END
-
-                    profileStatus.maxLines = 1
-                    profileStatus.ellipsize = TextUtils.TruncateAt.END
-
-                    middleLine.orientation = LinearLayout.HORIZONTAL
-                    bottomLine.orientation = LinearLayout.HORIZONTAL
-
-                    profileAddress.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-                    trafficText.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        marginStart = dp2px(4)
+                val trailingMargin = dp2px(if (isDoubleColumn) 4 else 8)
+                (trafficText.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    if (lp.marginStart != trailingMargin) {
+                        lp.marginStart = trailingMargin
+                        trafficText.layoutParams = lp
                     }
-
-                    profileType.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-                    profileStatus.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        marginStart = dp2px(4)
-                    }
-                } else {
-                    profileName.maxLines = 2
-                    profileName.ellipsize = TextUtils.TruncateAt.END
-
-                    profileAddress.maxLines = 1
-                    profileAddress.ellipsize = TextUtils.TruncateAt.END
-
-                    trafficText.maxLines = 1
-                    trafficText.ellipsize = TextUtils.TruncateAt.END
-
-                    profileType.maxLines = 1
-                    profileType.ellipsize = TextUtils.TruncateAt.END
-
-                    profileStatus.maxLines = 1
-                    profileStatus.ellipsize = TextUtils.TruncateAt.END
-
-                    middleLine.orientation = LinearLayout.HORIZONTAL
-                    bottomLine.orientation = LinearLayout.HORIZONTAL
-
-                    profileAddress.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-                    trafficText.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        marginStart = dp2px(8)
-                    }
-
-                    profileType.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
-                    profileStatus.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        marginStart = dp2px(8)
+                }
+                (profileStatus.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    if (lp.marginStart != trailingMargin) {
+                        lp.marginStart = trailingMargin
+                        profileStatus.layoutParams = lp
                     }
                 }
                 profileName.text = proxyEntity.displayName()
@@ -2377,10 +2257,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                         applySelected(selected)
                     }
 
-                    fun showShare(anchor: View) {
-                        showShareMenu(anchor, proxyEntity)
-                    }
-
                     if (!parent.select && !isDoubleColumn) {
                         val isInsecure = DataStore.profileSecurityAdvisory && proxyEntity.requireBean().isInsecure
                         onMainDispatcher {
@@ -2404,13 +2280,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         .setTitle(R.string.insecure_warn)
                                         .setMessage(R.string.insecure_warning_detail)
                                         .setPositiveButton(android.R.string.ok) { _, _ ->
-                                            showShare(it)
+                                            showShareMenu(it, proxyEntity)
                                         }
                                         .show()
                                 }
                             } else {
                                 shareLayout.setOnClickListener {
-                                    showShare(it)
+                                    showShareMenu(it, proxyEntity)
                                 }
                             }
 
@@ -2418,23 +2294,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
                 shareButton.isVisible = true
-            }
-
-            fun showShare(anchor: View) {
-                val profile = entity
-                val popup = PopupMenu(requireContext(), anchor)
-                popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
-
-                if (!profile.hasShareLink() && profile.wgBean == null) {
-                    popup.menu.removeItem(R.id.action_qr)
-                    popup.menu.removeItem(R.id.action_clipboard)
-                }
-                if (showBackup && profile.canExportBackup()) {
-                    popup.menu.findItem(R.id.action_export_backup).isVisible = true
-                }
-
-                popup.setOnMenuItemClickListener(this@ConfigurationHolder)
-                popup.show()
             }
 
             fun updateTraffic(proxyEntity: ProxyEntity) {

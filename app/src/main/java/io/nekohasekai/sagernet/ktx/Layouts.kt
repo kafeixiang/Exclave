@@ -26,18 +26,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.Shader
-import android.os.Build
 import android.view.View
-import androidx.core.content.ContextCompat
-import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import io.nekohasekai.sagernet.FabStyle
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.utils.Theme
 
@@ -116,6 +109,8 @@ private class FrostedCardItemDecoration : RecyclerView.ItemDecoration() {
     private val rectCorner = RectF()
     private val itemPath = Path()
     private val strokePath = Path()
+    private val topRadii = FloatArray(8)
+    private val bottomRadii = FloatArray(8)
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -199,8 +194,8 @@ private class FrostedCardItemDecoration : RecyclerView.ItemDecoration() {
                         c.drawRoundRect(rect, r, r, strokePaint)
                     } else if (run.isFirst) {
                         itemPath.reset()
-                        val radii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-                        itemPath.addRoundRect(rect, radii, Path.Direction.CW)
+                        topRadii[0] = r; topRadii[1] = r; topRadii[2] = r; topRadii[3] = r
+                        itemPath.addRoundRect(rect, topRadii, Path.Direction.CW)
                         c.drawPath(itemPath, fillPaint)
 
                         strokePath.reset()
@@ -217,19 +212,11 @@ private class FrostedCardItemDecoration : RecyclerView.ItemDecoration() {
                         }
                         strokePath.lineTo(R, B)
                         c.drawPath(strokePath, strokePaint)
-
-                        val titleView = child.findViewById<View>(android.R.id.title)
-                        val divL = if (titleView != null && titleView.left > 0) {
-                            (titleView.left + tx).coerceAtLeast(L + dp2px(16))
-                        } else {
-                            L + dp2px(56)
-                        }
-                        val safeDivL = divL.coerceIn(L, R)
-                        c.drawLine(safeDivL, B, R, B, dividerPaint)
+                        drawBottomDivider(c, child, tx, L, R, B)
                     } else if (run.isLast) {
                         itemPath.reset()
-                        val radii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
-                        itemPath.addRoundRect(rect, radii, Path.Direction.CW)
+                        bottomRadii[4] = r; bottomRadii[5] = r; bottomRadii[6] = r; bottomRadii[7] = r
+                        itemPath.addRoundRect(rect, bottomRadii, Path.Direction.CW)
                         c.drawPath(itemPath, fillPaint)
 
                         strokePath.reset()
@@ -250,15 +237,7 @@ private class FrostedCardItemDecoration : RecyclerView.ItemDecoration() {
                         c.drawRect(rect, fillPaint)
                         c.drawLine(L, T, L, B, strokePaint)
                         c.drawLine(R, T, R, B, strokePaint)
-
-                        val titleView = child.findViewById<View>(android.R.id.title)
-                        val divL = if (titleView != null && titleView.left > 0) {
-                            (titleView.left + tx).coerceAtLeast(L + dp2px(16))
-                        } else {
-                            L + dp2px(56)
-                        }
-                        val safeDivL = divL.coerceIn(L, R)
-                        c.drawLine(safeDivL, B, R, B, dividerPaint)
+                        drawBottomDivider(c, child, tx, L, R, B)
                     }
                 } else {
                     c.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
@@ -267,10 +246,20 @@ private class FrostedCardItemDecoration : RecyclerView.ItemDecoration() {
             }
         } catch (_: Exception) {}
     }
+
+    private fun drawBottomDivider(c: Canvas, child: View, tx: Float, left: Float, right: Float, bottom: Float) {
+        val titleView = child.findViewById<View>(android.R.id.title)
+        val divL = if (titleView != null && titleView.left > 0) {
+            (titleView.left + tx).coerceAtLeast(left + dp2px(16))
+        } else {
+            left + dp2px(56)
+        }
+        c.drawLine(divL.coerceIn(left, right), bottom, right, bottom, dividerPaint)
+    }
 }
 
 @SuppressLint("RestrictedApi")
-private fun applyFrostedStyle(view: View?, isDirectItem: Boolean = true) {
+private fun applyFrostedStyle(view: View?) {
     if (view == null) return
     val parent = view.parent
     if (parent is RecyclerView) {
@@ -327,7 +316,8 @@ private fun applyFrostedStyle(view: View?, isDirectItem: Boolean = true) {
             }
         }
     } else if (view is android.view.ViewGroup) {
-        val parent = view.parent
+        if (view.getTag(R.id.tag_custom_style) == true) return
+        view.setTag(R.id.tag_custom_style, true)
         if (parent is RecyclerView) {
             view.clipToOutline = true
             view.outlineProvider = object : android.view.ViewOutlineProvider() {
@@ -365,8 +355,7 @@ private fun applyFrostedStyle(view: View?, isDirectItem: Boolean = true) {
                     }
                 }
             }
-        } else if (isDirectItem && view.getTag(R.id.tag_custom_style) != true) {
-            view.setTag(R.id.tag_custom_style, true)
+        } else {
             val ctx = view.context
             val glassDrawable = android.graphics.drawable.GradientDrawable().apply {
                 setColor(Theme.getCardBackgroundColor(ctx, false))
@@ -380,6 +369,19 @@ private fun applyFrostedStyle(view: View?, isDirectItem: Boolean = true) {
 
 fun View.applyGlassBlur() {
     applyFrostedStyle(this)
+}
+
+private fun RecyclerView.notifyDockScroll(dy: Int) {
+    try {
+        val activity = context as? MainActivity
+        if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+            if (dy > 6) {
+                activity.binding.cupertinoDock.hidePanel()
+            } else if (dy < -6) {
+                activity.binding.cupertinoDock.showPanel()
+            }
+        }
+    } catch (_: Exception) {}
 }
 
 class FixedLinearLayoutManager(val recyclerView: RecyclerView) :
@@ -401,16 +403,7 @@ class FixedLinearLayoutManager(val recyclerView: RecyclerView) :
         } catch (_: Exception) {
             0
         }
-        try {
-            val activity = recyclerView.context as? MainActivity
-            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
-                if (dy > 6) {
-                    activity.binding.cupertinoDock.hidePanel()
-                } else if (dy < -6) {
-                    activity.binding.cupertinoDock.showPanel()
-                }
-            }
-        } catch (_: Exception) {}
+        recyclerView.notifyDockScroll(dy)
         return scrollRange
     }
 
@@ -439,16 +432,7 @@ class FixedGridLayoutManager(val recyclerView: RecyclerView, spanCount: Int) :
         } catch (_: Exception) {
             0
         }
-        try {
-            val activity = recyclerView.context as? MainActivity
-            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
-                if (dy > 6) {
-                    activity.binding.cupertinoDock.hidePanel()
-                } else if (dy < -6) {
-                    activity.binding.cupertinoDock.showPanel()
-                }
-            }
-        } catch (_: Exception) {}
+        recyclerView.notifyDockScroll(dy)
         return scrollRange
     }
 

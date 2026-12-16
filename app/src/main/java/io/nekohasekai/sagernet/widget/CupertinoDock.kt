@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Animatable
-import android.os.Build
+import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -20,7 +20,6 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.utils.FormatFileSizeCompat
 import io.nekohasekai.sagernet.utils.Theme
 
@@ -35,7 +34,8 @@ class CupertinoDock @JvmOverloads constructor(
     private val dockStatusTitle: TextView
     private val dockStatusSubtitle: TextView
     private val fabGlow: View
-    private val blurContainer: View
+    private val upArrowDrawable: Drawable?
+    private val downArrowDrawable: Drawable?
     val blurBg: NotchedDockView
     val dockPanel: View
     val fabContainer: View
@@ -60,8 +60,11 @@ class CupertinoDock @JvmOverloads constructor(
         dockStatusTitle = findViewById(R.id.dock_status_title)
         dockStatusSubtitle = findViewById(R.id.dock_status_subtitle)
         fabGlow = findViewById(R.id.fab_glow)
-        blurContainer = findViewById(R.id.blur_container)
         blurBg = findViewById(R.id.blur_bg)
+        upArrowDrawable = ContextCompat.getDrawable(context, R.drawable.ic_baseline_arrow_drop_up_24)?.mutate()
+        downArrowDrawable = ContextCompat.getDrawable(context, R.drawable.ic_baseline_arrow_drop_down_24)?.mutate()
+        upSpeedText.setCompoundDrawablesRelativeWithIntrinsicBounds(upArrowDrawable, null, null, null)
+        downSpeedText.setCompoundDrawablesRelativeWithIntrinsicBounds(downArrowDrawable, null, null, null)
         dockPanel = findViewById(R.id.dock_panel)
         fabContainer = findViewById(R.id.fab_container)
         speedLayout = findViewById(R.id.speed_layout)
@@ -84,7 +87,7 @@ class CupertinoDock @JvmOverloads constructor(
         }
 
         try {
-            accentColor = io.nekohasekai.sagernet.utils.Theme.getAccentColor(context)
+            accentColor = Theme.getAccentColor(context)
         } catch (_: Exception) {}
         updateFabColors()
         applyDockMode()
@@ -210,17 +213,17 @@ class CupertinoDock @JvmOverloads constructor(
 
     private fun startColorCycling() {
         colorAnimator?.cancel()
-        val hsv = FloatArray(3)
-        Color.colorToHSV(accentColor, hsv)
+        val baseHsv = FloatArray(3)
+        Color.colorToHSV(accentColor, baseHsv)
+        val scratchHsv = baseHsv.copyOf()
 
         colorAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
             duration = 6000
             repeatCount = ValueAnimator.INFINITE
             addUpdateListener { animator ->
                 val offset = animator.animatedValue as Float
-                val currentHsv = hsv.copyOf()
-                currentHsv[0] = (hsv[0] + offset) % 360f
-                val color = Color.HSVToColor(currentHsv)
+                scratchHsv[0] = (baseHsv[0] + offset) % 360f
+                val color = Color.HSVToColor(scratchHsv)
                 ViewCompat.setBackgroundTintList(fabGlow, ColorStateList.valueOf(color))
             }
             start()
@@ -236,16 +239,10 @@ class CupertinoDock @JvmOverloads constructor(
         )
         val activeDotColor = ContextCompat.getColor(context, R.color.dock_status_connected)
         val idleDotColor = ContextCompat.getColor(context, R.color.dock_status_idle)
-        upSpeedText.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            ContextCompat.getDrawable(context, R.drawable.ic_baseline_arrow_drop_up_24)?.apply {
-                setTint(if (txRate > 0) ContextCompat.getColor(context, R.color.material_red_500) else idleDotColor)
-            }, null, null, null
+        upArrowDrawable?.setTint(
+            if (txRate > 0) ContextCompat.getColor(context, R.color.material_red_500) else idleDotColor
         )
-        downSpeedText.setCompoundDrawablesRelativeWithIntrinsicBounds(
-            ContextCompat.getDrawable(context, R.drawable.ic_baseline_arrow_drop_down_24)?.apply {
-                setTint(if (rxRate > 0) activeDotColor else idleDotColor)
-            }, null, null, null
-        )
+        downArrowDrawable?.setTint(if (rxRate > 0) activeDotColor else idleDotColor)
         // Convert Bytes/sec to KB/s for WaveView
         val combinedRateKB = (txRate + rxRate).toFloat() / 1024f
         waveView.updateSpeed(combinedRateKB)
@@ -318,19 +315,11 @@ class CupertinoDock @JvmOverloads constructor(
             (fab.drawable as? Animatable)?.start()
         }
 
-        fab.backgroundTintList = ColorStateList.valueOf(accentColor)
-        fab.supportBackgroundTintList = ColorStateList.valueOf(accentColor)
+        val accentList = ColorStateList.valueOf(accentColor)
+        fab.backgroundTintList = accentList
         fab.imageTintList = ColorStateList.valueOf(iconColor)
-        fab.supportImageTintList = ColorStateList.valueOf(iconColor)
 
-        if (isConnected) {
-            fabGlow.visibility = VISIBLE
-        } else {
-            fabGlow.visibility = GONE
-        }
-        ViewCompat.setBackgroundTintList(
-            fabGlow,
-            ColorStateList.valueOf(accentColor)
-        )
+        fabGlow.visibility = if (isConnected) VISIBLE else GONE
+        ViewCompat.setBackgroundTintList(fabGlow, accentList)
     }
 }

@@ -27,7 +27,6 @@ import androidx.core.view.updatePadding
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutNetworkBinding
 import io.nekohasekai.sagernet.ktx.*
-import io.nekohasekai.sagernet.utils.Theme
 
 class NetworkFragment : NamedFragment(R.layout.layout_network) {
 

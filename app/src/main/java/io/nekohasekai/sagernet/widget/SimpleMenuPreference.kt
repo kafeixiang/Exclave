@@ -33,7 +33,6 @@ import androidx.preference.PreferenceViewHolder
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.getColour
-import io.nekohasekai.sagernet.ktx.getColorAttr
 
 open class SimpleMenuPreference
 @JvmOverloads constructor(
