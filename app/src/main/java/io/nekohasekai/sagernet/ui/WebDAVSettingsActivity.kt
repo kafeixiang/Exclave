@@ -12,22 +12,13 @@ import androidx.preference.Preference
 import com.google.android.material.snackbar.Snackbar
 import androidx.preference.PreferenceFragmentCompat
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.ktx.USER_AGENT
 import io.nekohasekai.sagernet.ktx.applyPreferenceBackground
 import io.nekohasekai.sagernet.ktx.applyGlassBlur
 import io.nekohasekai.sagernet.ktx.onMainDispatcher
 import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.ui.profile.ProfileSettingsActivity
-import io.nekohasekai.sagernet.utils.Theme
-import java.net.HttpURLConnection
-import java.net.InetSocketAddress
-import java.net.ProtocolException
-import java.net.Proxy
-import java.net.URL
-import java.net.URLEncoder
-import kotlin.io.encoding.Base64
+import io.nekohasekai.sagernet.utils.WebDAVClient
 
 class WebDAVSettingsActivity : ThemedActivity() {
 
@@ -148,58 +139,22 @@ class WebDAVSettingsActivity : ThemedActivity() {
             }
         }
 
-        private fun openWebDAVConn(urlString: String, method: String, credentials: String?): HttpURLConnection {
-            val url = URL(urlString)
-            val conn = if (SagerNet.started && DataStore.startedProfile > 0) {
-                url.openConnection(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", DataStore.socksPort))) as HttpURLConnection
-            } else {
-                url.openConnection() as HttpURLConnection
-            }
-            conn.connectTimeout = 15000
-            conn.readTimeout = 15000
-            try {
-                conn.requestMethod = method
-            } catch (e: ProtocolException) {
-                try {
-                    val target = try {
-                        val delegateField = conn.javaClass.getDeclaredField("delegate")
-                        delegateField.isAccessible = true
-                        delegateField.get(conn)
-                    } catch (_: Exception) {
-                        conn
-                    }
-                    val methodField = HttpURLConnection::class.java.getDeclaredField("method")
-                    methodField.isAccessible = true
-                    methodField.set(target, method)
-                } catch (_: Exception) {
-                }
-            }
-            conn.setRequestProperty("User-Agent", USER_AGENT)
-            if (!credentials.isNullOrEmpty()) {
-                conn.setRequestProperty("Authorization", credentials)
-            }
-            return conn
-        }
-
         private fun testWebDAV() {
             runOnDefaultDispatcher {
                 try {
-                    val server = DataStore.webdavServer.trimEnd('/')
-                    if (server.isBlank()) {
+                    val rawServer = DataStore.webdavServer.trimEnd('/')
+                    if (rawServer.isBlank()) {
                         throw Exception(getString(R.string.webdav_server_empty))
                     }
+                    val server = WebDAVClient.validateServerUrl(rawServer)
+                    val credentials = WebDAVClient.basicAuthHeader(DataStore.webdavUsername, DataStore.webdavPassword)
 
-                    if (!server.startsWith("http://", ignoreCase = true) && !server.startsWith("https://", ignoreCase = true)) {
-                        throw Exception("Invalid server URL: must start with http:// or https://")
-                    }
-
-                    val credentials = "Basic " + Base64.encode(
-                        "${DataStore.webdavUsername}:${DataStore.webdavPassword}".toByteArray()
-                    )
-
-                    val conn = openWebDAVConn(server, "PROPFIND", credentials)
-                    conn.setRequestProperty("Depth", "0")
-                    val code = conn.responseCode
+                    val code = WebDAVClient.execute(
+                        urlString = server,
+                        method = "PROPFIND",
+                        credentials = credentials,
+                        configure = { it.setRequestProperty("Depth", "0") },
+                    ) { it.responseCode }
 
                     when (code) {
                         401 -> throw Exception(getString(R.string.webdav_auth_error))
@@ -214,13 +169,8 @@ class WebDAVSettingsActivity : ThemedActivity() {
 
                     val path = DataStore.webdavPath.trim('/')
                     if (path.isNotBlank()) {
-                        var dirUrl = server
-                        for (segment in path.split('/').filter { it.isNotEmpty() }) {
-                            dirUrl += "/" + URLEncoder.encode(segment, "UTF-8").replace("+", "%20")
-                        }
-
-                        val dirConn = openWebDAVConn(dirUrl, "MKCOL", credentials)
-                        val dirCode = dirConn.responseCode
+                        val dirUrl = WebDAVClient.buildDirectoryUrl(server, path)
+                        val dirCode = WebDAVClient.execute(dirUrl, "MKCOL", credentials) { it.responseCode }
                         if (dirCode != 200 && dirCode != 201 && dirCode != 405) {
                             throw Exception(getString(R.string.webdav_create_dir_failed))
                         }
