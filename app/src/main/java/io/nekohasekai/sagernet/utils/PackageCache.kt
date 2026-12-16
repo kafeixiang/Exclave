@@ -148,7 +148,8 @@ object PackageCache {
     fun loadLabel(packageName: String): String {
         labelMap[packageName]?.let { return it }
         val info = if (::installedApps.isInitialized) installedApps[packageName] else null
-        val label = info?.loadLabel(app.packageManager)?.toString() ?: packageName
+        if (info == null) return packageName
+        val label = info.loadLabel(app.packageManager)?.toString() ?: packageName
         labelMap[packageName] = label
         return label
     }

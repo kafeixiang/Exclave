@@ -177,6 +177,8 @@ object UrlTestManager {
                             profile.status = 1
                             profile.ping = result
                             profile.error = null
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: PluginManager.PluginNotFoundException) {
                             profile.status = -1
                             profile.ping = 0

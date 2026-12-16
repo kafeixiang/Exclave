@@ -178,6 +178,18 @@ fun JsonObject.getStringArray(key: String, ignoreCase: Boolean = false): List<St
     return Gson().fromJson(jsonArray, Array<String>::class.java)?.asList()
 }
 
+fun JsonObject.getStringList(name: String): List<String>? {
+    val elem = get(name) ?: return null
+    if (!elem.isJsonArray) return null
+    val array = elem.asJsonArray
+    return ArrayList<String>(array.size()).apply {
+        for (item in array) {
+            if (item.isJsonNull) continue
+            add(if (item.isJsonPrimitive && item.asJsonPrimitive.isString) item.asString else item.toString())
+        }
+    }
+}
+
 fun JsonObject.getIntArray(key: String, ignoreCase: Boolean = false): List<Int>? {
     val jsonArray = getJsonArray(key, ignoreCase) ?: return null
     return Gson().fromJson(jsonArray, Array<Int>::class.java)?.asList()

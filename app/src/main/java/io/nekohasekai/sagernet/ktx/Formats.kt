@@ -40,9 +40,6 @@ import io.nekohasekai.sagernet.fmt.v2ray.parseV2Ray
 import io.nekohasekai.sagernet.fmt.wireguard.parseWireGuard
 import io.nekohasekai.sagernet.plugin.MatsuriJSInterface
 import io.nekohasekai.sagernet.plugin.MatsuriPluginManager
-import java.io.ByteArrayOutputStream
-import java.util.zip.Deflater
-import java.util.zip.Inflater
 import kotlin.io.encoding.Base64
 
 fun String.decodeBase64(): String {

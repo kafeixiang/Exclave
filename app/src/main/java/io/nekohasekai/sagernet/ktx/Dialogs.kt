@@ -60,7 +60,3 @@ fun Dialog.applyGlassBlur(isBottomSheet: Boolean = false) {
         }
     }
 }
-
-fun AlertDialog.applyGlassBlur() {
-    (this as Dialog).applyGlassBlur(isBottomSheet = false)
-}
