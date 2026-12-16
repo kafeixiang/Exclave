@@ -45,7 +45,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.databinding.LayoutAboutBinding
 import io.nekohasekai.sagernet.ktx.*
-import io.nekohasekai.sagernet.utils.Theme
 import libexclavecore.Libexclavecore
 
 class AboutFragment : ToolbarFragment(R.layout.layout_about) {
@@ -172,45 +171,12 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
     }
 
     private fun showLibrariesDialog() {
-        val ctx = requireContext()
-        MaterialAlertDialogBuilder(ctx).apply {
-            setView(NestedScrollView(ctx).apply {
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp2px(16), dp2px(16), dp2px(16), 0)
-                addView(HorizontalScrollView(ctx).apply {
-                    addView(TextView(ctx).apply {
-                        text = resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() }
-                        textSize = dp2pxf(4)
-                        typeface = Typeface.MONOSPACE
-                        isSingleLine = false
-                        setTextIsSelectable(true)
-                        setHorizontallyScrolling(false)
-                    })
-                })
-            })
-            setPositiveButton(android.R.string.ok, null)
-        }.create().apply { applyGlassBlur() }.show()
+        val content = resources.openRawResource(R.raw.aboutlibraries).bufferedReader().use { it.readText() }
+        showMonospaceTextDialog(requireContext(), content)
     }
 
     private fun showGoDepInfoDialog() {
-        val ctx = requireContext()
-        MaterialAlertDialogBuilder(ctx).apply {
-            setView(NestedScrollView(ctx).apply {
-                layoutDirection = View.LAYOUT_DIRECTION_LTR
-                setPadding(dp2px(16), dp2px(16), dp2px(16), 0)
-                addView(HorizontalScrollView(ctx).apply {
-                    addView(TextView(ctx).apply {
-                        text = Libexclavecore.getDepInfo()
-                        textSize = dp2pxf(4)
-                        typeface = Typeface.MONOSPACE
-                        isSingleLine = false
-                        setTextIsSelectable(true)
-                        setHorizontallyScrolling(false)
-                    })
-                })
-            })
-            setPositiveButton(android.R.string.ok, null)
-        }.create().apply { applyGlassBlur() }.show()
+        showMonospaceTextDialog(requireContext(), Libexclavecore.getDepInfo())
     }
 
     private fun showGplLicenseDialog() {
@@ -277,13 +243,18 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
     }
 
     private fun showLicenseAlertDialogFromAssets(context: Context, asset: String) {
+        val content = context.assets.open(asset).use { it.reader().readText() }
+        showMonospaceTextDialog(context, content)
+    }
+
+    private fun showMonospaceTextDialog(context: Context, content: String) {
         MaterialAlertDialogBuilder(context).apply {
             setView(NestedScrollView(context).apply {
                 layoutDirection = View.LAYOUT_DIRECTION_LTR
                 setPadding(dp2px(16), dp2px(16), dp2px(16), 0)
                 addView(HorizontalScrollView(context).apply {
                     addView(TextView(context).apply {
-                        text = context.assets.open(asset).use { it.reader().readText() }
+                        text = content
                         textSize = dp2pxf(4)
                         typeface = Typeface.MONOSPACE
                         isSingleLine = false

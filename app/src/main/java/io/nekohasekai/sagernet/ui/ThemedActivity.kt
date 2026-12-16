@@ -110,21 +110,14 @@ abstract class ThemedActivity : AppCompatActivity {
             onBackPressedDispatcher.addCallback(this, it)
         }
 
-        val applyFragmentGlassBlur = { f: androidx.fragment.app.Fragment ->
-            if (f is DialogFragment) {
-                try {
-                    val isBottom = f is com.google.android.material.bottomsheet.BottomSheetDialogFragment
-                    f.dialog?.applyGlassBlur(isBottomSheet = isBottom)
-                } catch (_: Exception) {}
-            }
-        }
-
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentStarted(fm: FragmentManager, f: androidx.fragment.app.Fragment) {
-                applyFragmentGlassBlur(f)
-            }
-            override fun onFragmentResumed(fm: FragmentManager, f: androidx.fragment.app.Fragment) {
-                applyFragmentGlassBlur(f)
+                if (f is DialogFragment && f !is CupertinoBottomSheetDialogFragment) {
+                    try {
+                        val isBottom = f is com.google.android.material.bottomsheet.BottomSheetDialogFragment
+                        f.dialog?.applyGlassBlur(isBottomSheet = isBottom)
+                    } catch (_: Exception) {}
+                }
             }
         }, true)
 
@@ -147,7 +140,7 @@ abstract class ThemedActivity : AppCompatActivity {
                 insetController.isAppearanceLightNavigationBars = !Theme.usingNightMode()
             }
             insetController.isAppearanceLightStatusBars =
-                if (DataStore.appTheme == Theme.BLACK || DataStore.appTheme >= 100) !Theme.usingNightMode() else false
+                if (DataStore.appTheme == Theme.BLACK || Theme.isCupertino()) !Theme.usingNightMode() else false
         }
 
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
@@ -256,7 +249,7 @@ abstract class ThemedActivity : AppCompatActivity {
         if (newConfig.uiMode != uiMode) {
             uiMode = newConfig.uiMode
 
-            if (DataStore.appTheme == Theme.BLACK || DataStore.appTheme >= 100) {
+            if (DataStore.appTheme == Theme.BLACK || Theme.isCupertino()) {
                 Theme.apply(this)
             }
 

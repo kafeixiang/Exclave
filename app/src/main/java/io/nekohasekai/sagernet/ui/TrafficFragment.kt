@@ -39,7 +39,6 @@ import io.nekohasekai.sagernet.aidl.AppStats
 import io.nekohasekai.sagernet.databinding.LayoutTrafficBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.utils.PackageCache
-import io.nekohasekai.sagernet.utils.Theme
 import java.util.concurrent.CopyOnWriteArrayList
 
 class TrafficFragment : ToolbarFragment(R.layout.layout_traffic),

@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import androidx.appcompat.R
+import androidx.core.graphics.ColorUtils
 import io.nekohasekai.sagernet.ktx.dp2px
 
 class SpeedChartView @JvmOverloads constructor(
@@ -60,19 +61,10 @@ class SpeedChartView @JvmOverloads constructor(
         updatePaints()
     }
 
-    fun updateAccentColor(newColor: Int) {
-        if (accentColor != newColor) {
-            accentColor = newColor
-            updatePaints()
-            updateGradient(height)
-            invalidate()
-        }
-    }
-
     private fun updatePaints() {
         linePaint.color = accentColor
         glowDotPaint.color = accentColor
-        glowDotHaloPaint.color = accentColor.withAlpha(0.25f)
+        glowDotHaloPaint.color = ColorUtils.setAlphaComponent(accentColor, 64)
     }
 
     fun setSpeedData(history: List<Long>, animate: Boolean = true) {
@@ -129,7 +121,11 @@ class SpeedChartView @JvmOverloads constructor(
         if (h > 0) {
             gradient = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                intArrayOf(accentColor.withAlpha(0.36f), accentColor.withAlpha(0.08f), Color.TRANSPARENT),
+                intArrayOf(
+                    ColorUtils.setAlphaComponent(accentColor, 92),
+                    ColorUtils.setAlphaComponent(accentColor, 20),
+                    Color.TRANSPARENT,
+                ),
                 floatArrayOf(0f, 0.65f, 1f),
                 Shader.TileMode.CLAMP,
             )
@@ -186,10 +182,5 @@ class SpeedChartView @JvmOverloads constructor(
         transitionAnimator?.cancel()
         transitionAnimator = null
         super.onDetachedFromWindow()
-    }
-
-    private fun Int.withAlpha(alpha: Float): Int {
-        val a = (alpha * 255).toInt().coerceIn(0, 255)
-        return (this and 0x00FFFFFF) or (a shl 24)
     }
 }
