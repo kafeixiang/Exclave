@@ -11,6 +11,7 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -39,22 +40,27 @@ abstract class CupertinoBottomSheetDialogFragment : BottomSheetDialogFragment() 
 
     protected open val maxHeightFraction: Float = 0.72f
     protected open val cupertinoDimAmount: Float = 0.28f
+    protected open val cupertinoBlurBehindRadius: Int? = null
 
     override fun getTheme(): Int = R.style.ThemeOverlay_SagerNet_BottomSheetDialog_Transparent
 
     override fun onStart() {
         super.onStart()
         // Eliminate sharp right angles by clearing any backgrounds on the container frame and window
-        dialog?.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        if (Theme.isCupertino()) {
-            dialog?.window?.setDimAmount(cupertinoDimAmount)
+        dialog?.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            if (Theme.isCupertino()) {
+                setDimAmount(cupertinoDimAmount)
+                val blurRadius = cupertinoBlurBehindRadius
+                if (blurRadius != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    attributes = attributes.apply { blurBehindRadius = blurRadius }
+                }
+            }
         }
         (dialog as? BottomSheetDialog)?.findViewById<FrameLayout>(
             com.google.android.material.R.id.design_bottom_sheet
         )?.let { bottomSheet ->
-            bottomSheet.background = null
-            bottomSheet.setBackgroundColor(Color.TRANSPARENT)
-            bottomSheet.backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
             ViewCompat.setBackground(bottomSheet, null)
             ViewCompat.setBackgroundTintList(bottomSheet, ColorStateList.valueOf(Color.TRANSPARENT))
 
@@ -70,7 +76,6 @@ abstract class CupertinoBottomSheetDialogFragment : BottomSheetDialogFragment() 
         }
         (view?.parent as? View)?.let { parent ->
             parent.background = null
-            parent.setBackgroundColor(Color.TRANSPARENT)
         }
     }
 
