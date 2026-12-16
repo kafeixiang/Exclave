@@ -96,11 +96,10 @@ class MatsuriPluginListActivity : ThemedActivity() {
             )
             binding.button.setOnClickListener {
                 runOnIoDispatcher {
+                    val jsi = MatsuriJSInterface(app.packageName)
                     try {
-                        val jsi = MatsuriJSInterface(app.packageName)
                         jsi.init()
                         val about = jsi.getAbout()
-                        MatsuriJSInterface.Default.destroyJsi(app.packageName)
                         onMainDispatcher {
                             val dialog = MaterialAlertDialogBuilder(this@MatsuriPluginListActivity)
                                 .setTitle(app.name.toString())
@@ -118,6 +117,8 @@ class MatsuriPluginListActivity : ThemedActivity() {
                         onMainDispatcher {
                             alert(e.localizedMessage ?: e.toString()).show()
                         }
+                    } finally {
+                        onMainDispatcher { jsi.destroy() }
                     }
                 }
             }
@@ -335,10 +336,11 @@ class MatsuriPluginListActivity : ThemedActivity() {
         when (item.itemId) {
             R.id.uninstall_all -> {
                 runOnDefaultDispatcher {
+                    val pluginsToRemove = MatsuriPluginManager.plugins
                     selectedUids.clear()
                     DataStore.matsuriPlugins = ""
                     apps = apps.sortedWith(compareBy({ !isSelectedApp(it) }, { it.name.toString() }))
-                    MatsuriPluginManager.plugins.forEach {
+                    pluginsToRemove.forEach {
                         MatsuriPluginManager.removeManagedPlugin(it)
                     }
                     onMainDispatcher {

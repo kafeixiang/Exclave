@@ -71,10 +71,6 @@ public abstract class AbstractBean extends Serializable {
         return true;
     }
 
-    public boolean needProtect() {
-        return false;
-    }
-
     public boolean needBypassRootUID() {
         return false;
     }

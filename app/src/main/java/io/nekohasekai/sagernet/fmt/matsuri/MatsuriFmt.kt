@@ -1,39 +1,34 @@
 package io.nekohasekai.sagernet.fmt.matsuri
 
-import com.google.gson.JsonObject
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.plugin.MatsuriJSInterface
 import io.nekohasekai.sagernet.plugin.MatsuriPluginManager
-import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 suspend fun parseShareLink(plgId: String, protocolId: String, link: String): MatsuriBean =
-    suspendCoroutine {
-        runOnIoDispatcher {
-            val jsi = MatsuriJSInterface.Default.requireJsi(plgId)
-            jsi.lock()
+    withContext(Dispatchers.IO) {
+        val jsi = MatsuriJSInterface.Default.requireJsi(plgId)
+        jsi.lock()
+        try {
+            jsi.init()
 
-            try {
-                jsi.init()
+            val jsip = jsi.switchProtocol(protocolId)
+            val sharedStorage = jsip.parseShareLink(link)
 
-                val jsip = jsi.switchProtocol(protocolId)
-                val sharedStorage = jsip.parseShareLink(link)
-
-                val bean = MatsuriBean()
-                bean.plgId = plgId
-                bean.protocolId = protocolId
-                bean.sharedStorage = MatsuriBean.tryParseJSON(sharedStorage)
-                bean.onSharedStorageSet()
-
-                it.resume(bean)
-            } catch (e: Exception) {
-                Logs.e(e.toString())
-                it.resume(MatsuriBean().apply {
-                    this.plgId = plgId
-                    this.protocolId = protocolId
-                })
+            MatsuriBean().apply {
+                this.plgId = plgId
+                this.protocolId = protocolId
+                this.sharedStorage = MatsuriBean.tryParseJSON(sharedStorage)
+                onSharedStorageSet()
             }
-
+        } catch (e: Exception) {
+            Logs.e(e.toString())
+            MatsuriBean().apply {
+                this.plgId = plgId
+                this.protocolId = protocolId
+            }
+        } finally {
             jsi.unlock()
             // destroy when all link parsed
         }
@@ -45,32 +40,28 @@ fun MatsuriBean.toUri(): String? {
 
 // Only run in bg process
 // seems no concurrent
-suspend fun MatsuriBean.updateAllConfig(port: Int) = suspendCoroutine {
+suspend fun MatsuriBean.updateAllConfig(port: Int) = withContext(Dispatchers.IO) {
     allConfig = null
 
-    runOnIoDispatcher {
-        val jsi = MatsuriJSInterface.Default.requireJsi(plgId)
-        jsi.lock()
+    val jsi = MatsuriJSInterface.Default.requireJsi(plgId)
+    jsi.lock()
+    try {
+        jsi.init()
+        val jsip = jsi.switchProtocol(protocolId)
 
-        try {
-            jsi.init()
-            val jsip = jsi.switchProtocol(protocolId)
+        // runtime arguments
+        val otherArgs = mutableMapOf<String, Any>()
+        otherArgs["finalAddress"] = finalAddress
+        otherArgs["finalPort"] = finalPort
 
-            // runtime arguments
-            val otherArgs = mutableMapOf<String, Any>()
-            otherArgs["finalAddress"] = finalAddress
-            otherArgs["finalPort"] = finalPort
+        val ret = jsip.buildAllConfig(port, this@updateAllConfig, otherArgs)
 
-            val ret = jsip.buildAllConfig(port, this@updateAllConfig, otherArgs)
-
-            // result
-            allConfig = parseJson(ret).asJsonObject
-        } catch (e: Exception) {
-            Logs.e("$e")
-        }
-
+        // result
+        allConfig = parseJson(ret).asJsonObject
+    } catch (e: Exception) {
+        Logs.e("$e")
+    } finally {
         jsi.unlock()
-        it.resume(Unit)
         // destroy when config generated / all tests finished
     }
 }
@@ -80,11 +71,6 @@ fun MatsuriBean.onSharedStorageSet() {
     serverAddress = sharedStorage.getString("serverAddress") ?: "127.0.0.1"
     serverPort = sharedStorage.getInt("serverPort") ?: 1080
     name = sharedStorage.getString("name") ?: ""
-}
-
-fun MatsuriBean.needBypassRootUid(): Boolean {
-    val p = MatsuriPluginManager.findProtocol(protocolId) ?: return false
-    return p.protocolConfig.getBoolean("needBypassRootUid") ?: false
 }
 
 fun MatsuriBean.haveStandardLink(): Boolean {

@@ -45,17 +45,7 @@ object MatsuriPluginManager {
     }
 
     fun findProtocol(protocolId: String): Protocol? {
-        getManagedPlugins().forEach { (t, u) ->
-            u.getJsonArray("protocols")?.forEach { any ->
-                if (any.isJsonObject) {
-                    val anyObj = any.asJsonObject
-                    if (protocolId == anyObj.getString("protocolId")) {
-                        return Protocol(protocolId, t, anyObj)
-                    }
-                }
-            }
-        }
-        return null
+        return getProtocols().firstOrNull { it.protocolId == protocolId }
     }
 
     fun removeManagedPlugin(plgId: String) {
@@ -76,35 +66,35 @@ object MatsuriPluginManager {
             return
         }
 
-        val zipFile = ZipFile(apk)
         val unzipDir = File(SagerNet.application.filesDir.absolutePath + "/plugins/" + plgId)
         unzipDir.mkdirs()
-        for (entry in zipFile.entries()) {
-            if (entry.name.startsWith("assets/")) {
-                val relativePath = entry.name.removePrefix("assets/")
-                val outFile = File(unzipDir, relativePath)
-                if (entry.isDirectory) {
-                    outFile.mkdirs()
-                    continue
-                }
-
-                if (outFile.isDirectory) {
-                    outFile.delete()
-                } else if (outFile.exists()) {
-                    val checksum = CRC32()
-                    checksum.update(outFile.readBytes())
-                    if (checksum.value == entry.crc) {
+        ZipFile(apk).use { zipFile ->
+            for (entry in zipFile.entries()) {
+                if (entry.name.startsWith("assets/")) {
+                    val relativePath = entry.name.removePrefix("assets/")
+                    val outFile = File(unzipDir, relativePath)
+                    if (entry.isDirectory) {
+                        outFile.mkdirs()
                         continue
                     }
-                }
 
-                val input = zipFile.getInputStream(entry)
-                outFile.outputStream().use {
-                    input.copyTo(it)
+                    if (outFile.isDirectory) {
+                        outFile.deleteRecursively()
+                    } else if (outFile.exists()) {
+                        val checksum = CRC32()
+                        checksum.update(outFile.readBytes())
+                        if (checksum.value == entry.crc) {
+                            continue
+                        }
+                    }
+
+                    outFile.parentFile?.mkdirs()
+                    zipFile.getInputStream(entry).use { input ->
+                        outFile.outputStream().use { input.copyTo(it) }
+                    }
                 }
             }
         }
-        zipFile.close() // closeQuietly
     }
 
     suspend fun installPlugin(plgId: String) {
