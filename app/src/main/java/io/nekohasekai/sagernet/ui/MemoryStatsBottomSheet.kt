@@ -12,7 +12,6 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import io.nekohasekai.sagernet.databinding.LayoutMemoryStatsSheetBinding
 import io.nekohasekai.sagernet.ktx.applyGlassBlur
-import io.nekohasekai.sagernet.ktx.runOnMainDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,7 +50,6 @@ class MemoryStatsBottomSheet : BottomSheetDialogFragment {
             val beforeAllocated = (beforeRuntime.totalMemory() - beforeRuntime.freeMemory()) / (1024 * 1024)
 
             System.gc()
-            Runtime.getRuntime().gc()
             System.runFinalization()
 
             val afterRuntime = Runtime.getRuntime()
@@ -99,14 +97,12 @@ class MemoryStatsBottomSheet : BottomSheetDialogFragment {
 
         val threadCount = Thread.activeCount()
 
-        runOnMainDispatcher {
-            if (_binding == null) return@runOnMainDispatcher
-            binding.appTotalPssText.text = String.format(Locale.US, "%.1f MB", pssMB)
-            binding.jvmHeapText.text = String.format(Locale.US, "%d MB / %d MB", usedJvmMB, maxJvmMB)
-            binding.nativeHeapText.text = String.format(Locale.US, "%d MB", nativeAllocMB)
-            binding.systemRamText.text = String.format(Locale.US, "%.1f GB / %.1f GB", availRamMB / 1024f, totalRamMB / 1024f)
-            binding.threadCountText.text = "$threadCount 线程"
-        }
+        if (_binding == null) return
+        binding.appTotalPssText.text = String.format(Locale.US, "%.1f MB", pssMB)
+        binding.jvmHeapText.text = String.format(Locale.US, "%d MB / %d MB", usedJvmMB, maxJvmMB)
+        binding.nativeHeapText.text = String.format(Locale.US, "%d MB", nativeAllocMB)
+        binding.systemRamText.text = String.format(Locale.US, "%.1f GB / %.1f GB", availRamMB / 1024f, totalRamMB / 1024f)
+        binding.threadCountText.text = "$threadCount 线程"
     }
 
     override fun onDestroyView() {

@@ -18,6 +18,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.databinding.LayoutIpQualitySheetBinding
 import io.nekohasekai.sagernet.ktx.applyGlassBlur
+import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.utils.Theme
 
 class IpQualityBottomSheet : BottomSheetDialogFragment {
@@ -176,9 +177,9 @@ class IpQualityBottomSheet : BottomSheetDialogFragment {
                     setTextColor(accentColor)
                     setBackgroundResource(R.drawable.bg_segmented_pill)
                     backgroundTintList = ColorStateList.valueOf(ColorUtils.setAlphaComponent(accentColor, 38))
-                    setPadding(dpToPx(7f), dpToPx(3f), dpToPx(7f), dpToPx(3f))
+                    setPadding(dp2px(7), dp2px(3), dp2px(7), dp2px(3))
                     val lp = ViewGroup.MarginLayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginStart = dpToPx(5f)
+                        marginStart = dp2px(5)
                     }
                     layoutParams = lp
                 }
@@ -218,10 +219,6 @@ class IpQualityBottomSheet : BottomSheetDialogFragment {
         clipboard.setPrimaryClip(clip)
         binding.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         (activity as? MainActivity)?.snackbar(message)?.show()
-    }
-
-    private fun dpToPx(dp: Float): Int {
-        return (dp * resources.displayMetrics.density + 0.5f).toInt()
     }
 
     override fun onDestroyView() {
