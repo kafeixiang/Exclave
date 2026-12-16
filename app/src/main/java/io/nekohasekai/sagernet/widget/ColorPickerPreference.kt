@@ -100,7 +100,6 @@ class ColorPickerPreference
         super.onClick()
         ThemeCenterDialog(
             context = context,
-            title = title,
             persistTheme = { persistInt(it) },
             onThemeChanged = { callChangeListener(it) },
             onPickWallpaper = onPickWallpaper,

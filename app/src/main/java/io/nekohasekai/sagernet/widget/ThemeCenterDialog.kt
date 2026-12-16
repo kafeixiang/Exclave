@@ -3,7 +3,6 @@ package io.nekohasekai.sagernet.widget
 import android.app.Activity
 import android.app.Dialog
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Color
@@ -29,8 +28,6 @@ import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -48,7 +45,6 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.dp2px
 import io.nekohasekai.sagernet.ktx.findActivity
-import io.nekohasekai.sagernet.ktx.getColorAttr
 import io.nekohasekai.sagernet.ui.MainActivity
 import io.nekohasekai.sagernet.utils.Theme
 import io.nekohasekai.sagernet.utils.WallpaperManager
@@ -61,7 +57,6 @@ import io.nekohasekai.sagernet.utils.WallpaperManager
  */
 internal class ThemeCenterDialog(
     private val context: Context,
-    private val title: CharSequence?,
     private val persistTheme: (Int) -> Unit,
     private val onThemeChanged: (Int) -> Unit,
     private val onPickWallpaper: (() -> Unit)?,
@@ -86,6 +81,7 @@ internal class ThemeCenterDialog(
     private var draftWallpaperPath = DataStore.currentWallpaperPath
 
     private var activeTab = StudioTab.COLOR
+    private var wallpaperGalleryDirty = true
     private var cupertinoExpanded = !draftCustomColorEnabled && draftTheme in 111..123
     private var materialExpanded = !draftCustomColorEnabled && !Theme.isCupertino(draftTheme) && draftTheme > 10
 
@@ -102,11 +98,9 @@ internal class ThemeCenterDialog(
 
     // Live UI references
     private lateinit var headerBadge: TextView
-    private lateinit var previewStage: MaterialCardView
     private lateinit var previewBgImage: ImageView
     private lateinit var previewScrim: View
     private lateinit var previewStatusCard: MaterialCardView
-    private lateinit var previewStatusDot: View
     private lateinit var previewStatusTitle: TextView
     private lateinit var previewStatusSub: TextView
     private lateinit var previewPlayCircle: FrameLayout
@@ -307,7 +301,7 @@ internal class ThemeCenterDialog(
     }
 
     private fun buildLivePreviewStage(): MaterialCardView {
-        previewStage = MaterialCardView(context).apply {
+        val previewStage = MaterialCardView(context).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 dp2px(188)
@@ -383,7 +377,7 @@ internal class ThemeCenterDialog(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        previewStatusDot = View(context).apply {
+        val previewStatusDot = View(context).apply {
             layoutParams = LinearLayout.LayoutParams(dp2px(7), dp2px(7)).apply {
                 marginEnd = dp2px(6)
             }
@@ -814,9 +808,6 @@ internal class ThemeCenterDialog(
                 blurSeekBar.progress = draftBlurRadius
                 glowSeekBar.progress = draftGlowIntensity
                 opacitySeekBar.progress = draftCardOpacity
-                blurValueText.text = "${draftBlurRadius} dp"
-                glowValueText.text = "${draftGlowIntensity}%"
-                opacityValueText.text = "${draftCardOpacity}%"
                 refreshLivePreview()
             }
         }
@@ -995,7 +986,12 @@ internal class ThemeCenterDialog(
 
         updateTabSelection()
         populateColorSwatches()
-        populateWallpaperGallery()
+        if (activeTab == StudioTab.WALLPAPER) {
+            populateWallpaperGallery()
+            wallpaperGalleryDirty = false
+        } else {
+            wallpaperGalleryDirty = true
+        }
         refreshLivePreview()
     }
 
@@ -1016,6 +1012,10 @@ internal class ThemeCenterDialog(
         panelColor.isVisible = activeTab == StudioTab.COLOR
         panelTexture.isVisible = activeTab == StudioTab.TEXTURE
         panelWallpaper.isVisible = activeTab == StudioTab.WALLPAPER
+        if (activeTab == StudioTab.WALLPAPER && wallpaperGalleryDirty) {
+            populateWallpaperGallery()
+            wallpaperGalleryDirty = false
+        }
     }
 
     private fun refreshLivePreview() {
@@ -1057,12 +1057,9 @@ internal class ThemeCenterDialog(
             previewScrim.setBackgroundColor(Color.TRANSPARENT)
         } else {
             previewBgImage.setImageDrawable(null)
-            val classicBg = if (isNight) {
-                if (draftPureBlack) Color.BLACK else Color.rgb(18, 18, 20)
-            } else {
-                Color.rgb(0xF2, 0xF2, 0xF7)
-            }
-            previewBgImage.setBackgroundColor(classicBg)
+            previewBgImage.setBackgroundColor(
+                Theme.getClassicListBackgroundColor(isNightOverride = isNight, pureBlackOverride = draftPureBlack)
+            )
             previewScrim.setBackgroundColor(Color.TRANSPARENT)
         }
 
@@ -1077,32 +1074,40 @@ internal class ThemeCenterDialog(
             )
         }
 
-        // Exact Liquid Glass card calculation matching Theme.getCardBackgroundColor & getCardStrokeColor
-        val t = (draftCardOpacity.coerceIn(15, 100) - 15) / 85f
-        val unselectedCardBg = when {
-            !draftIsCupertino -> if (isNight) {
-                if (draftPureBlack) Color.rgb(16, 16, 18) else Color.rgb(30, 30, 34)
-            } else {
-                Color.WHITE
-            }
-            isNight && draftPureBlack && !isWallpaper -> Color.rgb(8, 8, 8)
-            else -> {
-                val baseAlpha = if (isNight) (64 + t * 89).toInt().coerceIn(40, 180)
-                else (50 + t * 92).toInt().coerceIn(40, 160)
-                if (isNight) Color.argb(baseAlpha, 22, 22, 28) else Color.argb(baseAlpha, 255, 255, 255)
-            }
-        }
-        val selectedCardBg = if (!draftIsCupertino) {
-            ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, if (isNight) 48 else 28), unselectedCardBg)
-        } else {
-            ColorUtils.compositeColors(ColorUtils.setAlphaComponent(accent, if (isNight) 55 else 48), unselectedCardBg)
-        }
-        val unselectedStroke = if (!draftIsCupertino) {
-            if (isNight) 0x22FFFFFF else 0x16000000
-        } else {
-            if (isNight) Color.argb(86, 255, 255, 255) else Color.argb(195, 255, 255, 255)
-        }
-        val selectedStroke = ColorUtils.setAlphaComponent(accent, 210)
+        val unselectedCardBg = Theme.getCardBackgroundColor(
+            context = context,
+            isSelected = false,
+            isNightOverride = isNight,
+            isCupertinoOverride = draftIsCupertino,
+            isWallpaperOverride = isWallpaper,
+            pureBlackOverride = draftPureBlack,
+            opacityOverride = draftCardOpacity,
+            accentOverride = accent,
+        )
+        val selectedCardBg = Theme.getCardBackgroundColor(
+            context = context,
+            isSelected = true,
+            isNightOverride = isNight,
+            isCupertinoOverride = draftIsCupertino,
+            isWallpaperOverride = isWallpaper,
+            pureBlackOverride = draftPureBlack,
+            opacityOverride = draftCardOpacity,
+            accentOverride = accent,
+        )
+        val unselectedStroke = Theme.getCardStrokeColor(
+            context = context,
+            isSelected = false,
+            isNightOverride = isNight,
+            isCupertinoOverride = draftIsCupertino,
+            accentOverride = accent,
+        )
+        val selectedStroke = Theme.getCardStrokeColor(
+            context = context,
+            isSelected = true,
+            isNightOverride = isNight,
+            isCupertinoOverride = draftIsCupertino,
+            accentOverride = accent,
+        )
 
         previewStatusCard.setCardBackgroundColor(unselectedCardBg)
         previewStatusCard.strokeColor = unselectedStroke
@@ -1110,16 +1115,7 @@ internal class ThemeCenterDialog(
         previewNodeCard.strokeColor = selectedStroke
 
         // Live sync studio frosted cards with current card opacity slider
-        val studioBaseAlpha = if (studioIsNight) {
-            (64 + t * 89).toInt().coerceIn(40, 180)
-        } else {
-            (50 + t * 92).toInt().coerceIn(40, 160)
-        }
-        val liveStudioCardBg = if (studioIsNight) {
-            Color.argb(studioBaseAlpha, 22, 22, 28)
-        } else {
-            Color.argb(studioBaseAlpha, 255, 255, 255)
-        }
+        val liveStudioCardBg = Theme.getGlassCardBaseColor(studioIsNight, draftCardOpacity)
         for (card in studioGroupCards) {
             card.setCardBackgroundColor(liveStudioCardBg)
             card.strokeColor = studioCardStroke
@@ -1349,19 +1345,7 @@ internal class ThemeCenterDialog(
             addView(content)
             setOnClickListener {
                 dialog.dismiss()
-                if (onPickWallpaper != null) {
-                    onPickWallpaper.invoke()
-                } else {
-                    val act = context as? Activity
-                    try {
-                        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "image/*"
-                        }
-                        act?.startActivityForResult(intent, 9981)
-                    } catch (_: Exception) {
-                    }
-                }
+                onPickWallpaper?.invoke()
             }
         }
         wallpaperContainer.addView(uploadCard)
@@ -1661,7 +1645,6 @@ internal class ThemeCenterDialog(
         if (DataStore.customColorEnabled) {
             DataStore.customColor = draftCustomColor
         }
-        DataStore.appTheme = draftTheme
         persistTheme(draftTheme)
 
         DataStore.nightTheme = draftNightTheme
@@ -1677,9 +1660,8 @@ internal class ThemeCenterDialog(
         if (dialog.isShowing) dialog.dismiss()
 
         Theme.applyNightTheme()
-        onThemeChanged(draftTheme)
         (context as? MainActivity)?.updateWallpaperBackground()
-        context.findActivity<Activity>()?.let { act -> ActivityCompat.recreate(act) }
+        onThemeChanged(draftTheme)
     }
 
     // =========================================================================

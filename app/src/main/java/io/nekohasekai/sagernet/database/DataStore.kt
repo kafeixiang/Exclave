@@ -145,7 +145,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var wallpaperBlurRadius by configurationStore.int(Key.WALLPAPER_BLUR_RADIUS) { 40 }
     var backdropGlowIntensity by configurationStore.int(Key.BACKDROP_GLOW_INTENSITY) { 65 }
     var cardGlassOpacity by configurationStore.int(Key.CARD_GLASS_OPACITY) { 45 }
-    var liquidGlassMode by configurationStore.int(Key.LIQUID_GLASS_MODE) { 2 }
     var customColor by configurationStore.int(Key.CUSTOM_COLOR) { 0 }
     var customColorEnabled by configurationStore.boolean(Key.CUSTOM_COLOR_ENABLED) { false }
     var customColorsList by configurationStore.string(Key.CUSTOM_COLORS_LIST) { "" }
@@ -314,7 +313,6 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var groupLayoutMode by configurationStore.stringToInt(Key.GROUP_LAYOUT_MODE) { 0 }
     var dashboardOrder by configurationStore.string(Key.DASHBOARD_ORDER) { "status,speed,traffic,geoip,latency,quick_tools,profiles,connections,run_time,dns_queries,memory_info" }
     var dashboardSizes by configurationStore.string(Key.DASHBOARD_SIZES) { "" }
-    var dashboardHidden by configurationStore.string(Key.DASHBOARD_HIDDEN) { "" }
 
     // protocol
     var providerRootCA by configurationStore.stringToInt(Key.PROVIDER_ROOT_CA) { 1 }

@@ -10,9 +10,6 @@
     <string name="menu_group">Group</string>
     <string name="menu_about">About</string>
     <string name="theme">Theme</string>
-    <string name="theme_cupertino_category">Cupertino Artistic Themes (23 colors)</string>
-    <string name="theme_material_category">Classic Themes</string>
-    <string name="theme_wallpaper_category">Wallpaper Theme &amp; Frosted Glass</string>
     <string name="enable_wallpaper_theme">Enable Wallpaper Theme</string>
     <string name="upload_wallpaper">Upload Wallpaper</string>
     <string name="delete_wallpaper_confirm">Delete this custom wallpaper?</string>
@@ -27,30 +24,16 @@
     <string name="theme_mode_dark">Dark</string>
     <string name="theme_pure_black">AMOLED Pure Black</string>
     <string name="theme_pure_black_desc">Pitch black background for OLED screens</string>
-    <string name="theme_liquid_glass">Liquid Glass Effect</string>
-    <string name="theme_liquid_glass_none">None</string>
-    <string name="theme_liquid_glass_standard">Standard</string>
-    <string name="theme_liquid_glass_ultra">Ultra Glass</string>
     <string name="theme_background_blur">Background Blur</string>
     <string name="theme_backdrop_glow_intensity">Backdrop Aura Intensity</string>
     <string name="theme_card_opacity">Card Glass Opacity</string>
-    <string name="theme_live_preview">Live Theme Preview</string>
     <string name="theme_custom_colors">Custom Accent Colors</string>
-    <string name="add_custom_color">Add Color</string>
     <string name="custom_color_title">Custom Color Adjuster</string>
     <string name="hex_code">HEX Code</string>
-    <string name="color_red">Red (R)</string>
-    <string name="color_green">Green (G)</string>
-    <string name="color_blue">Blue (B)</string>
-    <string name="color_hue">Hue (H)</string>
     <string name="delete_color_confirm">Delete this custom color?</string>
-    <string name="expand_more_colors">More Preset Colors</string>
     <string name="expand_more_cupertino">Expand all Cupertino colors (23)</string>
     <string name="expand_more_material">Expand all Material colors (21)</string>
     <string name="collapse_colors">Collapse</string>
-    <string name="theme_active_badge">Active</string>
-    <string name="theme_cupertino_desc">iOS Liquid Glass, Frosted Dock &amp; Floating Style</string>
-    <string name="theme_material_desc">Android Native Material Design Traditional Palette</string>
     <string name="theme_wallpaper_desc">Multi-level blur and liquid glass opacity (Cupertino exclusive)</string>
     <string name="theme_cupertino_presets">Cupertino Presets</string>
     <string name="theme_material_presets">Material Presets</string>
@@ -124,12 +107,10 @@
     <string name="dashboard_tiktok">TikTok</string>
     <string name="dashboard_bilibili">Bilibili</string>
     <string name="service_available">Available</string>
-    <string name="service_restricted">Restricted</string>
     <string name="service_status_sheet_title">Service Status Detail</string>
     <string name="service_check_all">Check All</string>
     <string name="dashboard_edit">Edit Dashboard</string>
     <string name="dashboard_edit_done">Done</string>
-    <string name="dashboard_edit_tip">Drag cards to reorder; click ↔ to resize</string>
     <string name="dashboard_add_card">Add Card</string>
     <string name="dashboard_card_resize">Toggle Size</string>
     <string name="dashboard_card_delete">Remove Card</string>
@@ -248,8 +229,6 @@
     <string name="metered_summary">Hint system to treat VPN as metered</string>
     <string name="menu_route">Route</string>
     <string name="route_add">Create route</string>
-    <string name="bottom_app_bar_fab_alignment_mode_center">Center</string>
-    <string name="bottom_app_bar_fab_alignment_mode_end">End</string>
     <string name="delete_route_prompt">Are you sure you want to remove this route?</string>
     <string name="route_name">Route name</string>
     <string name="route_proxy">Proxy</string>
@@ -468,7 +447,6 @@
     <string name="group_order_origin">By original order</string>
     <string name="group_order_by_name">Alphabetically</string>
     <string name="group_order_by_delay">By latency</string>
-    <string name="group_order_by_delay_sum">Test all profiles in this group and sort them by latency</string>
     <string name="plugin_exists_but_on_shit_system">Profile %1$s requires %2$s plugin, but your proprietary equipment vendor (usually surveillance capital giants and malware makers) tampered with your Android, making the plugin unusable.</string>
     <string name="traffic_uplink">%1$s | %2$s/s ↑</string>
     <string name="traffic_downlink">%1$s | %2$s/s ↓</string>
@@ -508,9 +486,6 @@
     <string name="menu_tools">Tools</string>
     <string name="menu_log">Logs</string>
     <string name="matsuri_plugins" translatable="false">Matsuri plugins</string>
-    <string name="uninstall_all_plugins" translatable="false">Uninstall All Plugins</string>
-    <string name="neko_plugin_summary" translatable="false">Advanced plugins extend functionality by integrating external protocol implementations and drivers.</string>
-    <string name="action_learn_more" translatable="false">Learn More</string>
     <string name="no_matsuri_plugins_installed" translatable="false">No advanced plugins found. Please install a plugin app first.</string>
     <string name="clear_logcat">Clear Logcat</string>
     <string name="wireguard_local_address">Local address</string>
@@ -750,8 +725,6 @@
     <string name="webdav_test_failed" formatted="false">Connection Failed: %s</string>
     <string name="webdav_backup_success">Backup to WebDAV successful</string>
     <string name="webdav_backup_failed">Backup to WebDAV failed: %s</string>
-    <string name="webdav_restore_success">Restore from WebDAV successful</string>
-    <string name="webdav_restore_failed">Restore from WebDAV failed: %s</string>
     <string name="webdav_server_empty">Please configure WebDAV server first</string>
     <string name="webdav_auth_error">Authentication failed: Invalid username or password</string>
     <string name="webdav_permission_denied">Permission denied</string>
@@ -761,7 +734,6 @@
     <string name="webdav_create_dir_failed">Failed to create or access backup directory</string>
     <string name="backup_in_progress">Backup is already in progress</string>
     <string name="restore_in_progress">Restore is already in progress</string>
-    <string name="restore_cancelled">Restore operation cancelled</string>
     <string name="backup_local">Local Backup</string>
     <string name="backup_webdav">WebDAV Backup</string>
     <string name="backup_to_webdav">Backup to WebDAV</string>
@@ -816,7 +788,6 @@
     <string name="dashboard_runtime_label">Uptime</string>
     <string name="dashboard_outbound_org_label">Outbound Org</string>
     <string name="dashboard_status_header">Status</string>
-    <string name="rule_mode_label">Rule Mode</string>
     <string name="outbound_ip">Outbound IP</string>
     <string name="detection_tip">Based on 3rd-party API, for reference only</string>
     <string name="basic_info">Basic Info</string>
@@ -833,7 +804,6 @@
     <string name="ip_type_residential">Residential</string>
     <string name="ip_type_hosting">Datacenter</string>
     <string name="ip_type_mobile">Mobile</string>
-    <string name="ip_type_business">Business</string>
     <string name="ip_quality_good">Good</string>
     <string name="ip_quality_normal">Normal</string>
     <string name="ip_quality_risky">Risky</string>
