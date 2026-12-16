@@ -35,7 +35,6 @@ object Key {
     const val WALLPAPER_BLUR_RADIUS = "wallpaperBlurRadius"
     const val BACKDROP_GLOW_INTENSITY = "backdropGlowIntensity"
     const val CARD_GLASS_OPACITY = "cardGlassOpacity"
-    const val LIQUID_GLASS_MODE = "liquidGlassMode"
     const val CUSTOM_COLOR = "customColor"
     const val CUSTOM_COLOR_ENABLED = "customColorEnabled"
     const val CUSTOM_COLORS_LIST = "customColorsList"
@@ -155,7 +154,6 @@ object Key {
 
     const val DASHBOARD_ORDER = "dashboardOrder"
     const val DASHBOARD_SIZES = "dashboardSizes"
-    const val DASHBOARD_HIDDEN = "dashboardHidden"
     const val PROFILE_DIRTY = "profileDirty"
     const val PROFILE_ID = "profileId"
     const val PROFILE_NAME = "profileName"

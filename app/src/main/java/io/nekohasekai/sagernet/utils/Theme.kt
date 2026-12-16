@@ -324,6 +324,16 @@ object Theme {
         return ColorUtils.blendARGB(Color.rgb(242, 242, 247), accent, 0.06f)
     }
 
+    private fun computeMorandiHsl(accent: Int, intensity: Int): FloatArray {
+        val k = intensity.coerceIn(0, 100) / 100f
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(accent, hsl)
+        val origS = hsl[1]
+        val ms = if (origS < 0.08f) origS else (origS * 0.64f).coerceIn(0.42f, 0.52f + k * 0.12f)
+        val ml = (0.72f - k * 0.10f).coerceIn(0.58f, 0.76f)
+        return floatArrayOf(hsl[0], ms, ml)
+    }
+
     /**
      * Computes Option D (琉璃双色韵) calibrated primary halo color for [accent], balancing vibrant
      * glass luminance with controlled saturation so bright themes glow cleanly without glare.
@@ -331,13 +341,7 @@ object Theme {
     fun getMorandiGlowColor(context: Context, accentOverride: Int = 0, intensityOverride: Int = -1): Int {
         val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
         val intensity = (if (intensityOverride >= 0) intensityOverride else DataStore.backdropGlowIntensity).coerceIn(0, 100)
-        val k = intensity / 100f
-        val hsl = FloatArray(3)
-        ColorUtils.colorToHSL(accent, hsl)
-        val origS = hsl[1]
-        val ms = if (origS < 0.08f) origS else (origS * 0.64f).coerceIn(0.42f, 0.52f + k * 0.12f)
-        val ml = (0.72f - k * 0.10f).coerceIn(0.58f, 0.76f)
-        return ColorUtils.HSLToColor(floatArrayOf(hsl[0], ms, ml))
+        return ColorUtils.HSLToColor(computeMorandiHsl(accent, intensity))
     }
 
     /**
@@ -363,15 +367,12 @@ object Theme {
             return ColorDrawable(ColorUtils.blendARGB(Color.rgb(247, 248, 252), accent, 0.03f))
         }
 
-        val hsl = FloatArray(3)
-        ColorUtils.colorToHSL(accent, hsl)
-        val origS = hsl[1]
-        val h1 = hsl[0]
+        val morandiHsl = computeMorandiHsl(accent, intensity)
+        val h1 = morandiHsl[0]
         val h2 = (h1 + 48f) % 360f
         val h3 = (h1 + 322f) % 360f
-
-        val ms = if (origS < 0.08f) origS else (origS * 0.64f).coerceIn(0.42f, 0.52f + k * 0.12f)
-        val ml = (0.72f - k * 0.10f).coerceIn(0.58f, 0.76f)
+        val ms = morandiHsl[1]
+        val ml = morandiHsl[2]
 
         val refW = (if (referenceWidthPx > 0) referenceWidthPx else context.resources.displayMetrics.widthPixels)
             .toFloat().coerceAtLeast(180f)
@@ -435,11 +436,54 @@ object Theme {
         return LayerDrawable(arrayOf(baseLayer, orb1Layer, orb2Layer, orb3Layer))
     }
 
-    fun getCardBackgroundColor(context: Context, isSelected: Boolean = false): Int {
-        val isNight = usingNightMode()
-        val isWallpaper = isWallpaperTheme()
-        val isPureBlack = isNight && DataStore.amoledPureBlack
-        val accent = getAccentColor(context)
+    fun getGlassCardBaseColor(isNight: Boolean, opacity: Int = DataStore.cardGlassOpacity): Int {
+        val rawOpacity = opacity.coerceIn(15, 100)
+        val t = (rawOpacity - 15) / 85f // 0.0 .. 1.0
+        val baseAlpha = if (isNight) {
+            // Dark mode: 25% (64) to 60% (153)
+            (64 + t * 89).toInt().coerceIn(40, 180)
+        } else {
+            // Light mode: 20% (50) to 56% (142)
+            (50 + t * 92).toInt().coerceIn(40, 160)
+        }
+        return if (isNight) {
+            Color.argb(baseAlpha, 22, 22, 28)
+        } else {
+            Color.argb(baseAlpha, 255, 255, 255)
+        }
+    }
+
+    fun getCardBackgroundColor(
+        context: Context,
+        isSelected: Boolean = false,
+        isNightOverride: Boolean? = null,
+        isCupertinoOverride: Boolean? = null,
+        isWallpaperOverride: Boolean? = null,
+        pureBlackOverride: Boolean? = null,
+        opacityOverride: Int? = null,
+        accentOverride: Int = 0,
+    ): Int {
+        val isNight = isNightOverride ?: usingNightMode()
+        val isWallpaper = isWallpaperOverride ?: isWallpaperTheme()
+        val pureBlack = pureBlackOverride ?: DataStore.amoledPureBlack
+        val isPureBlack = isNight && pureBlack
+        val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
+
+        if (isCupertinoOverride == false) {
+            val baseClassic = if (isNight) {
+                if (pureBlack) Color.rgb(16, 16, 18) else Color.rgb(30, 30, 34)
+            } else {
+                Color.WHITE
+            }
+            return if (isSelected) {
+                ColorUtils.compositeColors(
+                    ColorUtils.setAlphaComponent(accent, if (isNight) 48 else 28),
+                    baseClassic
+                )
+            } else {
+                baseClassic
+            }
+        }
 
         if (isPureBlack && !isWallpaper) {
             val baseBlack = Color.rgb(8, 8, 8)
@@ -453,27 +497,7 @@ object Theme {
             }
         }
 
-        // iOS Liquid Glass: Calibrated physical translucent opacity curve
-        // Ensures cards stay deliciously translucent, reflecting background blur instead of chalky white
-        val rawOpacity = DataStore.cardGlassOpacity.coerceIn(15, 100)
-        val t = (rawOpacity - 15) / 85f // 0.0 .. 1.0
-
-        val baseAlpha = if (isNight) {
-            // Dark mode: 25% (64) to 60% (153)
-            (64 + t * 89).toInt().coerceIn(40, 180)
-        } else {
-            // Light mode: 20% (50) to 56% (142)
-            // Default at 45%: baseAlpha ≈ 82 (32% crystal clear translucent liquid frost)
-            // Even if legacy pref is 82%: baseAlpha ≈ 122 (48% translucent frost, never solid chalk white)
-            (50 + t * 92).toInt().coerceIn(40, 160)
-        }
-
-        val baseGlass = if (isNight) {
-            Color.argb(baseAlpha, 22, 22, 28)
-        } else {
-            Color.argb(baseAlpha, 255, 255, 255)
-        }
-
+        val baseGlass = getGlassCardBaseColor(isNight, opacityOverride ?: DataStore.cardGlassOpacity)
         return if (isSelected) {
             val selectAlpha = if (isNight) 55 else 48
             ColorUtils.compositeColors(
@@ -485,12 +509,22 @@ object Theme {
         }
     }
 
-    fun getCardStrokeColor(context: Context, isSelected: Boolean = false): Int {
-        val isNight = usingNightMode()
-        val accent = getAccentColor(context)
+    fun getCardStrokeColor(
+        context: Context,
+        isSelected: Boolean = false,
+        isNightOverride: Boolean? = null,
+        isCupertinoOverride: Boolean? = null,
+        accentOverride: Int = 0,
+    ): Int {
+        val isNight = isNightOverride ?: usingNightMode()
+        val accent = if (accentOverride != 0) accentOverride else getAccentColor(context)
 
         if (isSelected) {
             return ColorUtils.setAlphaComponent(accent, 210)
+        }
+
+        if (isCupertinoOverride == false) {
+            return if (isNight) 0x22FFFFFF else 0x16000000
         }
 
         // iOS Liquid Glass: Pure physical white specular highlight rim (纯白高光反射描边)
@@ -503,10 +537,14 @@ object Theme {
         }
     }
 
-    fun getClassicListBackgroundColor(): Int {
-        val isNight = usingNightMode()
+    fun getClassicListBackgroundColor(
+        isNightOverride: Boolean? = null,
+        pureBlackOverride: Boolean? = null,
+    ): Int {
+        val isNight = isNightOverride ?: usingNightMode()
+        val pureBlack = pureBlackOverride ?: DataStore.amoledPureBlack
         return if (isNight) {
-            if (DataStore.amoledPureBlack) Color.BLACK else Color.rgb(18, 18, 20)
+            if (pureBlack) Color.BLACK else Color.rgb(18, 18, 20)
         } else {
             Color.rgb(0xF2, 0xF2, 0xF7)
         }

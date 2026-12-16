@@ -53,7 +53,7 @@ object WallpaperManager {
                 name = context.getString(R.string.wallpaper_mesh),
                 path = PRESET_MESH,
                 isPreset = true,
-                drawableRes = R.drawable.bg_mesh_gradient
+                drawableRes = 0
             )
         )
         list.add(
@@ -189,27 +189,8 @@ object WallpaperManager {
             else -> {
                 val file = File(effectivePath)
                 if (file.exists() && file.isFile) {
-                    try {
-                        val metrics = context.resources.displayMetrics
-                        val options = BitmapFactory.Options().apply {
-                            inJustDecodeBounds = true
-                        }
-                        BitmapFactory.decodeFile(file.absolutePath, options)
-                        val sampleSize = maxOf(
-                            1,
-                            minOf(options.outWidth / metrics.widthPixels, options.outHeight / metrics.heightPixels)
-                        )
-                        val loadOptions = BitmapFactory.Options().apply {
-                            inSampleSize = sampleSize
-                            inPreferredConfig = Bitmap.Config.ARGB_8888
-                        }
-                        val bitmap = BitmapFactory.decodeFile(file.absolutePath, loadOptions)
-                        if (bitmap != null) {
-                            BitmapDrawable(context.resources, bitmap)
-                        } else null
-                    } catch (e: Exception) {
-                        null
-                    }
+                    val metrics = context.resources.displayMetrics
+                    decodeSampledBitmapDrawable(context, file, metrics.widthPixels, metrics.heightPixels, Bitmap.Config.ARGB_8888)
                 } else {
                     Theme.createCupertinoBackdropDrawable(context)
                 }
@@ -226,23 +207,31 @@ object WallpaperManager {
         }
         val file = File(item.path)
         if (!file.exists()) return null
+        return decodeSampledBitmapDrawable(context, file, targetWidthPx, targetHeightPx)
+    }
+
+    private fun decodeSampledBitmapDrawable(
+        context: Context,
+        file: File,
+        targetWidthPx: Int,
+        targetHeightPx: Int,
+        preferredConfig: Bitmap.Config? = null,
+    ): Drawable? {
         return try {
-            val options = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            BitmapFactory.decodeFile(file.absolutePath, options)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
             val sampleSize = maxOf(
                 1,
-                minOf(options.outWidth / targetWidthPx, options.outHeight / targetHeightPx)
+                minOf(bounds.outWidth / targetWidthPx.coerceAtLeast(1), bounds.outHeight / targetHeightPx.coerceAtLeast(1))
             )
             val loadOptions = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
+                if (preferredConfig != null) inPreferredConfig = preferredConfig
             }
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath, loadOptions)
-            if (bitmap != null) {
-                BitmapDrawable(context.resources, bitmap)
-            } else null
-        } catch (e: Exception) {
+            BitmapFactory.decodeFile(file.absolutePath, loadOptions)?.let {
+                BitmapDrawable(context.resources, it)
+            }
+        } catch (_: Exception) {
             null
         }
     }

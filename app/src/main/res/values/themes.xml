@@ -27,9 +27,7 @@
         <item name="tabIndicatorColor">@color/white</item>
         <item name="tabRippleColor">@color/white</item>
         <item name="whiteOrTextPrimary">@color/white</item>
-        <item name="surfaceGlassColor">@color/surface_glass</item>
         <item name="glassCardBackground">@color/glass_card_bg</item>
-        <item name="glassWindowTint">@color/glass_window_tint</item>
         <item name="glassCardStroke">@color/glass_card_stroke</item>
 
         <item name="windowActionModeOverlay">true</item>
@@ -61,7 +59,6 @@
         <item name="popupTheme">@style/ThemeOverlay.SagerNet.PopupMenu</item>
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.SagerNet.BottomSheetDialog</item>
         <item name="materialButtonStyle">@style/Widget.SagerNet.Button</item>
-        <item name="mal_card_style">@style/mal_CardStyle</item>
 
         <item name="colorSurface">@color/surface_glass</item>
         <item name="preferenceFragmentCompatStyle">@style/Widget.SagerNet.PreferenceFragmentCompat</item>
@@ -121,9 +118,7 @@
         <item name="tabIndicatorColor">@color/white</item>
         <item name="tabRippleColor">@color/white</item>
         <item name="whiteOrTextPrimary">@color/white</item>
-        <item name="surfaceGlassColor">@color/surface_glass</item>
         <item name="glassCardBackground">@color/glass_card_bg</item>
-        <item name="glassWindowTint">@color/glass_window_tint</item>
         <item name="glassCardStroke">@color/glass_card_stroke</item>
 
         <item name="android:dialogCornerRadius" tools:targetApi="p">@dimen/dialog_corner_radius</item>
@@ -269,18 +264,6 @@
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Dialog</item>
     </style>
 
-    <style name="mal_CardStyle" parent="Widget.MaterialComponents.CardView">
-        <item name="cardCornerRadius">28dp</item>
-        <item name="cardElevation">0dp</item>
-        <item name="cardMaxElevation">0dp</item>
-        <item name="cardBackgroundColor">#8CFFFFFF</item>
-        <item name="strokeColor">#4DFFFFFF</item>
-        <item name="strokeWidth">1.5dp</item>
-        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.SagerNet.Dialog</item>
-        <item name="cardPreventCornerOverlap">true</item>
-        <item name="cardUseCompatPadding">false</item>
-    </style>
-
     <style name="ThemeOverlay.SagerNet.PopupMenu" parent="ThemeOverlay.AppCompat.DayNight">
         <item name="android:windowBlurBehindEnabled" tools:targetApi="s">true</item>
         <item name="android:windowBlurBehindRadius" tools:targetApi="s">35dp</item>
@@ -299,9 +282,7 @@
         <item name="colorPrimary">@color/material_light_black</item>
         <item name="colorPrimaryDark">@color/black</item>
         <item name="colorAccent">@color/white</item>
-        <item name="surfaceGlassColor">#99121212</item>
         <item name="glassCardBackground">#E61A1A1A</item>
-        <item name="glassWindowTint">#80000000</item>
         <item name="glassCardStroke">#33FFFFFF</item>
         <item name="colorMaterial100">@color/material_grey_700</item>
         <item name="colorMaterial300">@color/material_light_black</item>
@@ -322,9 +303,7 @@
         <item name="colorPrimary">@color/white</item>
         <item name="colorPrimaryDark">@color/material_light_white</item>
         <item name="colorAccent">@color/black</item>
-        <item name="surfaceGlassColor">#CCFFFFFF</item>
         <item name="glassCardBackground">#F2FFFFFF</item>
-        <item name="glassWindowTint">#4DFFFFFF</item>
         <item name="glassCardStroke">#1A000000</item>
         <item name="colorMaterial300">@color/white</item>
 
