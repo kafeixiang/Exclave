@@ -151,10 +151,6 @@ object RawUpdater : GroupUpdater() {
 
                     if (!remoteName.isNullOrBlank()) {
                         proxyGroup.name = remoteName
-                        // 持久化到数据库
-                        kotlin.runCatching {
-                            SagerDatabase.groupDao.updateGroup(proxyGroup)
-                        }
                     }
                 }
             }
@@ -174,7 +170,7 @@ object RawUpdater : GroupUpdater() {
 
         if (subscription.subscriptionForceResolve == true) {
             for (proxy in proxies) {
-                if (!proxy.serverAddress.isIP()) {
+                if (!Libexclavecore.isIP(proxy.serverAddress)) {
                     val resolved = withContext(Dispatchers.IO) {
                         runCatching { InetAddress.getByName(proxy.serverAddress).hostAddress }.getOrNull()
                     }

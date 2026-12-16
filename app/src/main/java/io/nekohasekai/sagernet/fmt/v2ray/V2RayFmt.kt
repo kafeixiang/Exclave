@@ -170,39 +170,12 @@ fun parseV2Ray(link: String): StandardV2RayBean {
     }
 
     when (bean.security) {
-        "none" -> {
-            if (bean is VLESSBean) {
-                url.queryParameter("flow")?.let {
-                    when (it) {
-                        in supportedVlessFlow -> {
-                            bean.flow = if (it == "xtls-rprx-vision-udp") "xtls-rprx-vision-udp443" else it
-                        }
-                        in legacyVlessFlow, "", "none" -> null
-                        else -> error("unsupported vless flow")
-                    }
-                }
-            }
-        }
         "tls" -> {
             url.queryParameter("sni")?.let {
                 bean.sni = it
             }
             url.queryParameter("alpn")?.let {
                 bean.alpn = it.split(",").joinToString("\n")
-            }
-            (url.queryParameter("fp") ?: url.queryParameter("fingerprint"))?.takeIf { it.isNotEmpty() }?.let {
-                bean.utlsFingerprint = normalizeUTLSFingerprint(it)
-            }
-            if (bean is VLESSBean) {
-                url.queryParameter("flow")?.let {
-                    when (it) {
-                        in supportedVlessFlow -> {
-                            bean.flow = if (it == "xtls-rprx-vision-udp") "xtls-rprx-vision-udp443" else it
-                        }
-                        in legacyVlessFlow, "", "none" -> null
-                        else -> error("unsupported vless flow")
-                    }
-                }
             }
             // bad format from where?
             url.queryParameter("allowInsecure")?.let {
@@ -285,19 +258,23 @@ fun parseV2Ray(link: String): StandardV2RayBean {
                 }
                 bean.realityMldsa65Verify = it
             }
-            (url.queryParameter("fp") ?: url.queryParameter("fingerprint"))?.takeIf { it.isNotEmpty() }?.let {
-                bean.utlsFingerprint = normalizeUTLSFingerprint(it)
-            }
-            if (bean is VLESSBean) {
-                url.queryParameter("flow")?.let {
-                    when (it) {
-                        in supportedVlessFlow -> {
-                            bean.flow = if (it == "xtls-rprx-vision-udp") "xtls-rprx-vision-udp443" else it
-                        }
-                        in legacyVlessFlow, "", "none" -> null
-                        else -> error("unsupported vless flow")
-                    }
+        }
+    }
+
+    if (bean.security == "tls" || bean.security == "reality") {
+        (url.queryParameter("fp") ?: url.queryParameter("fingerprint"))?.takeIf { it.isNotEmpty() }?.let {
+            bean.utlsFingerprint = normalizeUTLSFingerprint(it)
+        }
+    }
+
+    if (bean is VLESSBean) {
+        url.queryParameter("flow")?.let {
+            when (it) {
+                in supportedVlessFlow -> {
+                    bean.flow = if (it == "xtls-rprx-vision-udp") "xtls-rprx-vision-udp443" else it
                 }
+                in legacyVlessFlow, "", "none" -> null
+                else -> error("unsupported vless flow")
             }
         }
     }

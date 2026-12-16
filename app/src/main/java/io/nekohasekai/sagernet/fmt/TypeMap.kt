@@ -55,6 +55,7 @@ object TypeMap : HashMap<String, Int>() {
         TypeMap.forEach { (key, type) ->
             reversed[type] = key
         }
+        reversed[ProxyEntity.TYPE_TUIC] = "tuic"
     }
 
 }

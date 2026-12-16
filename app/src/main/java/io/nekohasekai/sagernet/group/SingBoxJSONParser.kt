@@ -572,22 +572,29 @@ fun parseSingBoxOutbound(outbound: JsonObject): List<AbstractBean> {
             return listOf(hysteria2Bean)
         }
         "tuic" -> {
+            val server = outbound.getString("server") ?: return listOf()
+            val port = outbound.getInt("server_port") ?: return listOf()
+            val tag = outbound.getString("tag", ignoreCase = false)
             val ver = outbound.getInt("version") ?: outbound.getString("version")?.toIntOrNull()
             val tokenStr = outbound.getString("token")
             val uuidStr = outbound.getString("uuid")
             val parsedUuid = uuidStr?.let { parseUUID(it) }
+            val tls = outbound.getObject("tls")
 
-            if (ver == 4 || (!tokenStr.isNullOrEmpty() && uuidStr.isNullOrEmpty() && outbound.getString("password").isNullOrEmpty())) {
+            fun extractPem(obj: JsonObject, key: String, marker: String): String? {
+                val raw = obj.getStringArray(key)?.joinToString("\n") ?: obj.getString(key) ?: return null
+                return raw.takeIf { it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" $marker-----") }
+            }
+
+            val isTuicV4 = ver == 4 || (!tokenStr.isNullOrEmpty() && uuidStr.isNullOrEmpty() && outbound.getString("password").isNullOrEmpty())
+            if (isTuicV4) {
+                if (tls != null && tls.getBoolean("enabled") != true) {
+                    return listOf()
+                }
                 val tuicBean = TuicBean().apply {
-                    outbound.getString("tag", ignoreCase = false)?.also {
-                        name = it
-                    }
-                    outbound.getString("server")?.also {
-                        serverAddress = it
-                    } ?: return listOf()
-                    outbound.getInt("server_port")?.also {
-                        serverPort = it
-                    } ?: return listOf()
+                    tag?.also { name = it }
+                    serverAddress = server
+                    serverPort = port
                     token = tokenStr ?: outbound.getString("password").orEmpty()
                     outbound.getString("congestion_control")?.also {
                         congestionController = if (it in supportedTuicCongestionControl) it else "cubic"
@@ -595,154 +602,70 @@ fun parseSingBoxOutbound(outbound: JsonObject): List<AbstractBean> {
                     outbound.getString("udp_relay_mode")?.also {
                         udpRelayMode = if (it in supportedTuicRelayMode) it else "native"
                     }
-                    outbound.getBoolean("zero_rtt_handshake")?.also {
-                        reduceRTT = it
-                    }
-                    outbound.getInt("heartbeat")?.takeIf { it > 0 }?.also {
-                        heartbeat = it
-                    }
-                    outbound.getInt("mtu")?.takeIf { it > 0 }?.also {
-                        mtu = it
-                    }
-                    outbound.getObject("tls")?.also { tls ->
-                        if (tls.getBoolean("enabled") != true) {
-                            return listOf()
-                        }
-                        tls.getString("server_name")?.also {
-                            sni = it
-                        }
-                        tls.getStringArray("alpn")?.also {
-                            alpn = it.joinToString("\n")
-                        } ?: tls.getString("alpn")?.also {
-                            alpn = it
-                        }
-                        tls.getBoolean("insecure")?.also {
-                            allowInsecure = it
-                        }
-                        tls.getBoolean("disable_sni")?.also {
-                            disableSNI = it
-                        }
-                        if (!tls.contains("certificate_path")) {
-                            var cert: String? = null
-                            tls.getStringArray("certificate")?.also { certificate ->
-                                cert = certificate.joinToString("\n").takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
-                                }
-                            } ?: tls.getString("certificate")?.also { certificate ->
-                                cert = certificate.takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
-                                }
-                            }
-                            if (cert != null) {
-                                caText = cert
-                            }
+                    outbound.getBoolean("zero_rtt_handshake")?.also { reduceRTT = it }
+                    outbound.getInt("heartbeat")?.takeIf { it > 0 }?.also { heartbeat = it }
+                    outbound.getInt("mtu")?.takeIf { it > 0 }?.also { mtu = it }
+                    tls?.also { t ->
+                        t.getString("server_name")?.also { sni = it }
+                        t.getStringArray("alpn")?.also { alpn = it.joinToString("\n") }
+                            ?: t.getString("alpn")?.also { alpn = it }
+                        t.getBoolean("insecure")?.also { allowInsecure = it }
+                        t.getBoolean("disable_sni")?.also { disableSNI = it }
+                        if (!t.contains("certificate_path")) {
+                            extractPem(t, "certificate", "CERTIFICATE")?.also { caText = it }
                         }
                     }
                 }
                 return listOf(tuicBean)
             } else {
+                if (tls == null || tls.getBoolean("enabled") != true || tls.getObject("reality")?.getBoolean("enabled") == true) {
+                    return listOf()
+                }
                 val tuic5Bean = Tuic5Bean().apply {
-                    outbound.getString("tag", ignoreCase = false)?.also {
-                        name = it
-                    }
-                    outbound.getString("server")?.also {
-                        serverAddress = it
-                    } ?: return listOf()
-                    outbound.getInt("server_port")?.also {
-                        serverPort = it
-                    } ?: return listOf()
+                    tag?.also { name = it }
+                    serverAddress = server
+                    serverPort = port
                     uuid = parsedUuid?.toHexDashString()
                         ?: parseUUID(outbound.getString("password").orEmpty())?.toHexDashString()
                         ?: "00000000-0000-0000-0000-000000000000"
-                    outbound.getString("password")?.also {
-                        password = it
-                    }
+                    outbound.getString("password")?.also { password = it }
                     outbound.getString("congestion_control")?.also {
                         congestionControl = if (it in supportedTuic5CongestionControl) it else "cubic"
                     }
                     outbound.getString("udp_relay_mode")?.also {
                         udpRelayMode = if (it in supportedTuic5RelayMode) it else "native"
                     }
-                    outbound.getBoolean("zero_rtt_handshake")?.also {
-                        zeroRTTHandshake = it
+                    outbound.getBoolean("zero_rtt_handshake")?.also { zeroRTTHandshake = it }
+                    tls.getString("server_name")?.also { sni = it }
+                    tls.getStringArray("alpn")?.also { alpn = it.joinToString("\n") }
+                        ?: tls.getString("alpn")?.also { alpn = it }
+                    tls.getBoolean("insecure")?.also { allowInsecure = it }
+                    tls.getBoolean("disable_sni")?.also { disableSNI = it }
+                    if (!tls.contains("certificate_path")) {
+                        extractPem(tls, "certificate", "CERTIFICATE")?.also { certificates = it }
                     }
-                    outbound.getObject("tls")?.also { tls ->
-                        if (tls.getBoolean("enabled") != true) {
-                            return listOf()
+                    if (!tls.contains("client_certificate_path") && !tls.contains("client_key_path")) {
+                        val cert = extractPem(tls, "client_certificate", "CERTIFICATE")
+                        val key = extractPem(tls, "client_key", "PRIVATE KEY")
+                        if (cert != null && key != null) {
+                            mtlsCertificate = cert
+                            mtlsCertificatePrivateKey = key
                         }
-                        if (tls.getObject("reality")?.getBoolean("enabled") == true) {
-                            return listOf()
-                        }
-                        tls.getString("server_name")?.also {
-                            sni = it
-                        }
-                        tls.getStringArray("alpn")?.also {
-                            alpn = it.joinToString("\n")
-                        } ?: tls.getString("alpn")?.also {
-                            alpn = it
-                        }
-                        tls.getBoolean("insecure")?.also {
-                            allowInsecure = it
-                        }
-                        tls.getBoolean("disable_sni")?.also {
-                            disableSNI = it
-                        }
-                        if (!tls.contains("certificate_path")) {
-                            var cert: String? = null
-                            tls.getStringArray("certificate")?.also { certificate ->
-                                cert = certificate.joinToString("\n").takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
-                                }
-                            } ?: tls.getString("certificate")?.also { certificate ->
-                                cert = certificate.takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
-                                }
-                            }
-                            if (cert != null) {
-                                certificates = cert
-                            }
-                        }
-                        if (!tls.contains("client_certificate_path") && !tls.contains("client_key_path")) {
-                            var cert: String? = null
-                            tls.getStringArray("client_certificate")?.also { clientCert ->
-                                cert = clientCert.joinToString("\n").takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
-                                }
-                            } ?: tls.getString("client_certificate")?.also { clientCert ->
-                                cert = clientCert.takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
-                                }
-                            }
-                            var key: String? = null
-                            tls.getStringArray("client_key")?.also { clientKey ->
-                                key = clientKey.joinToString("\n").takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" PRIVATE KEY-----")
-                                }
-                            } ?: tls.getString("client_key")?.also { clientKey ->
-                                key = clientKey.takeIf {
-                                    it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" PRIVATE KEY-----")
-                                }
-                            }
-                            if (cert != null && key != null) {
-                                mtlsCertificate = cert
-                                mtlsCertificatePrivateKey = key
-                            }
-                        }
-                        tls.getByteArrayArray("certificate_public_key_sha256")?.takeIf { it.isNotEmpty() }?.also {
-                            pinnedPeerCertificatePublicKeySha256 = it.joinToString("\n") { Base64.encode(it) }
-                            allowInsecure = true
-                        } ?: tls.getByteArray("certificate_public_key_sha256")?.takeIf { it.isNotEmpty() }?.also {
-                            pinnedPeerCertificatePublicKeySha256 = Base64.encode(it)
-                            allowInsecure = true
-                        }
-                        tls.getByteArrayArray("certificate_sha256")?.takeIf { it.isNotEmpty() }?.also {
-                            pinnedPeerCertificateSha256 = it.joinToString("\n") { it.toHexString() }
-                            allowInsecure = true
-                        } ?: tls.getByteArray("certificate_sha256")?.takeIf { it.isNotEmpty() }?.also {
-                            pinnedPeerCertificateSha256 = it.toHexString()
-                            allowInsecure = true
-                        }
-                    } ?: return listOf()
+                    }
+                    tls.getByteArrayArray("certificate_public_key_sha256")?.takeIf { it.isNotEmpty() }?.also {
+                        pinnedPeerCertificatePublicKeySha256 = it.joinToString("\n") { Base64.encode(it) }
+                        allowInsecure = true
+                    } ?: tls.getByteArray("certificate_public_key_sha256")?.takeIf { it.isNotEmpty() }?.also {
+                        pinnedPeerCertificatePublicKeySha256 = Base64.encode(it)
+                        allowInsecure = true
+                    }
+                    tls.getByteArrayArray("certificate_sha256")?.takeIf { it.isNotEmpty() }?.also {
+                        pinnedPeerCertificateSha256 = it.joinToString("\n") { it.toHexString() }
+                        allowInsecure = true
+                    } ?: tls.getByteArray("certificate_sha256")?.takeIf { it.isNotEmpty() }?.also {
+                        pinnedPeerCertificateSha256 = it.toHexString()
+                        allowInsecure = true
+                    }
                 }
                 return listOf(tuic5Bean)
             }

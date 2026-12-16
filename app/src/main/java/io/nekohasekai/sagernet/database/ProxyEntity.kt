@@ -69,7 +69,6 @@ import io.nekohasekai.sagernet.fmt.snell.SnellBean
 import io.nekohasekai.sagernet.ui.profile.SnellSettingsActivity
 import io.nekohasekai.sagernet.fmt.trusttunnel.toUri
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
-import io.nekohasekai.sagernet.fmt.tuic.buildTuicConfig
 import io.nekohasekai.sagernet.fmt.tuic.toUri
 import io.nekohasekai.sagernet.fmt.tuic5.Tuic5Bean
 import io.nekohasekai.sagernet.fmt.tuic5.toUri
@@ -458,10 +457,6 @@ data class ProxyEntity(
                             is NaiveBean -> {
                                 append("\n\n")
                                 append(bean.buildNaiveConfig(port, username, password))
-                            }
-                            is TuicBean -> {
-                                append("\n\n")
-                                append(bean.buildTuicConfig(port, forExport = true, cacheFile = null))
                             }
                         }
                     }

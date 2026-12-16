@@ -88,19 +88,14 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                     if (proxy.getBoolean("skip-cert-verify") == true) {
                         allowInsecure = true
                     }
-                    val clientFp = proxy.getString("client-fingerprint") ?: proxy.getString("client_fingerprint")
-                    val rawFp = proxy.getString("fingerprint")?.trim()?.takeIf { it.isNotEmpty() }
-                    if (!clientFp.isNullOrEmpty()) {
-                        utlsFingerprint = clientFp
-                    }
-                    if (rawFp != null) {
-                        if (isCertSha256(rawFp)) {
-                            pinnedPeerCertificateSha256 = rawFp.replace(":", "").replace(" ", "")
+                    parseClashFingerprint(
+                        proxy = proxy,
+                        onUtls = { utlsFingerprint = it },
+                        onPinnedSha256 = {
+                            pinnedPeerCertificateSha256 = it
                             allowInsecure = true
-                        } else {
-                            utlsFingerprint = rawFp
-                        }
-                    }
+                        },
+                    )
                     val cert = proxy.getString("certificate")?.takeIf {
                         it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
                     }
@@ -129,19 +124,14 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                     if (proxy.getBoolean("skip-cert-verify") == true) {
                         allowInsecure = true
                     }
-                    val clientFp = proxy.getString("client-fingerprint") ?: proxy.getString("client_fingerprint")
-                    val rawFp = proxy.getString("fingerprint")?.trim()?.takeIf { it.isNotEmpty() }
-                    if (!clientFp.isNullOrEmpty()) {
-                        utlsFingerprint = clientFp
-                    }
-                    if (rawFp != null) {
-                        if (isCertSha256(rawFp)) {
-                            pinnedPeerCertificateSha256 = rawFp.replace(":", "").replace(" ", "")
+                    parseClashFingerprint(
+                        proxy = proxy,
+                        onUtls = { utlsFingerprint = it },
+                        onPinnedSha256 = {
+                            pinnedPeerCertificateSha256 = it
                             allowInsecure = true
-                        } else {
-                            utlsFingerprint = rawFp
-                        }
-                    }
+                        },
+                    )
                     val cert = proxy.getString("certificate")?.takeIf {
                         it.contains("-----BEGIN ") && it.contains("-----END ") && it.contains(" CERTIFICATE-----")
                     }
@@ -291,21 +281,15 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                 }
             }
 
-            val clientFp = (proxy.getString("client-fingerprint") ?: proxy.getString("client_fingerprint"))?.trim()?.takeIf { it.isNotEmpty() }
-            val rawFp = proxy.getString("fingerprint")?.trim()?.takeIf { it.isNotEmpty() }
-
-            if (clientFp != null) {
-                bean.utlsFingerprint = normalizeUTLSFingerprint(clientFp)
-            }
-
-            if (rawFp != null) {
-                if (isCertSha256(rawFp)) {
-                    bean.pinnedPeerCertificateSha256 = rawFp.replace(":", "").replace(" ", "")
+            parseClashFingerprint(
+                proxy = proxy,
+                normalize = true,
+                onUtls = { bean.utlsFingerprint = it },
+                onPinnedSha256 = {
+                    bean.pinnedPeerCertificateSha256 = it
                     bean.allowInsecure = true
-                } else {
-                    bean.utlsFingerprint = normalizeUTLSFingerprint(rawFp)
-                }
-            }
+                },
+            )
 
             if (bean.security == "tls") {
                 bean.alpn = proxy.getStringArray("alpn")?.joinToString("\n")
@@ -337,21 +321,7 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                     else -> return listOf()
                 }
                 bean.experimentalAuthenticatedLength = proxy.getBoolean("authenticated-length") == true
-                val pe = proxy.getString("packet-encoding") ?: proxy.getString("packet_encoding")
-                if (pe != null) {
-                    bean.packetEncoding = when (pe.lowercase()) {
-                        "packetaddr", "packet" -> "packet"
-                        "xudp" -> "xudp"
-                        "none" -> "none"
-                        else -> pe
-                    }
-                } else if (proxy.getBoolean("packet-addr") == true) {
-                    bean.packetEncoding = "packet"
-                } else if (proxy.getBoolean("xudp") == true) {
-                    bean.packetEncoding = "xudp"
-                } else {
-                    bean.packetEncoding = "none"
-                }
+                bean.packetEncoding = parseClashPacketEncoding(proxy, defaultValue = "none")
             }
 
             if (bean is VLESSBean) {
@@ -366,27 +336,8 @@ fun parseClashProxy(proxy: Map<String, Any?>): List<AbstractBean> {
                         else -> return listOf()
                     }
                 }
-                val pe = proxy.getString("packet-encoding") ?: proxy.getString("packet_encoding")
-                if (pe != null) {
-                    bean.packetEncoding = when (pe.lowercase()) {
-                        "packetaddr", "packet" -> "packet"
-                        "xudp" -> "xudp"
-                        "none" -> "none"
-                        else -> pe
-                    }
-                } else if (proxy.getBoolean("packet-addr") == true) {
-                    bean.packetEncoding = "packet"
-                } else if (proxy.getBoolean("xudp") == true) {
-                    bean.packetEncoding = "xudp"
-                } else if (proxy.getBoolean("xudp") == false) {
-                    bean.packetEncoding = "none"
-                } else {
-                    bean.packetEncoding = if (bean.flow == "xtls-rprx-vision" || bean.flow == "xtls-rprx-vision-udp443") {
-                        "xudp"
-                    } else {
-                        "none"
-                    }
-                }
+                val defaultPe = if (bean.flow == "xtls-rprx-vision" || bean.flow == "xtls-rprx-vision-udp443") "xudp" else "none"
+                bean.packetEncoding = parseClashPacketEncoding(proxy, defaultValue = defaultPe)
                 when (val encryption = proxy.getString("encryption")) {
                     "", "none", null -> bean.encryption = "none"
                     else -> {
@@ -1365,4 +1316,44 @@ private fun Map<String, Any?>.getXHTTPRange(key: String): String? {
     val from = parts[0].trim().toIntOrNull()
     val to = parts[0].trim().toIntOrNull()
     return if (from != null && to != null && from in 0..to) "$from-$to" else null
+}
+
+private inline fun parseClashFingerprint(
+    proxy: Map<String, Any?>,
+    normalize: Boolean = false,
+    onUtls: (String) -> Unit,
+    onPinnedSha256: (String) -> Unit,
+) {
+    val clientFp = (proxy.getString("client-fingerprint") ?: proxy.getString("client_fingerprint"))
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    val rawFp = proxy.getString("fingerprint")?.trim()?.takeIf { it.isNotEmpty() }
+    if (clientFp != null) {
+        onUtls(if (normalize) normalizeUTLSFingerprint(clientFp) else clientFp)
+    }
+    if (rawFp != null) {
+        if (isCertSha256(rawFp)) {
+            onPinnedSha256(rawFp.replace(":", "").replace(" ", ""))
+        } else {
+            onUtls(if (normalize) normalizeUTLSFingerprint(rawFp) else rawFp)
+        }
+    }
+}
+
+private fun parseClashPacketEncoding(proxy: Map<String, Any?>, defaultValue: String): String {
+    val pe = proxy.getString("packet-encoding") ?: proxy.getString("packet_encoding")
+    if (pe != null) {
+        return when (pe.lowercase()) {
+            "packetaddr", "packet" -> "packet"
+            "xudp" -> "xudp"
+            "none" -> "none"
+            else -> pe
+        }
+    }
+    if (proxy.getBoolean("packet-addr") == true) return "packet"
+    return when (proxy.getBoolean("xudp")) {
+        true -> "xudp"
+        false -> "none"
+        null -> defaultValue
+    }
 }
