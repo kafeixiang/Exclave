@@ -360,8 +360,8 @@ class VpnService : BaseVpnService(),
                 SagerDatabase.statsDao.create(
                     StatsEntity(
                         uid = uid,
-                        tcpConnections = stats.tcpConnTotal,
-                        udpConnections = stats.udpConnTotal,
+                        tcpConnections = stats.tcpConnTotal.toLong(),
+                        udpConnections = stats.udpConnTotal.toLong(),
                         uplink = stats.uplinkTotal,
                         downlink = stats.downlinkTotal
                     )

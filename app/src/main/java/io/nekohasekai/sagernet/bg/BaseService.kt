@@ -200,15 +200,15 @@ class BaseService {
                     val uid = it.uid
                     AidlAppStats(
                         uid,
-                        it.tcpConn,
-                        it.udpConn,
-                        it.tcpConnTotal,
-                        it.udpConnTotal,
+                        it.tcpConn.toLong(),
+                        it.udpConn.toLong(),
+                        it.tcpConnTotal.toLong(),
+                        it.udpConnTotal.toLong(),
                         it.uplink / sinceLastQueryInSeconds,
                         it.downlink / sinceLastQueryInSeconds,
                         it.uplinkTotal,
                         it.downlinkTotal,
-                        it.deactivateAt
+                        it.deactivateAt.toLong()
                     )
                 })
                 if (data?.state == State.Connected && statsListeners.isNotEmpty()) {
